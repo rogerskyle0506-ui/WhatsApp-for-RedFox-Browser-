@@ -1,0 +1,112 @@
+name: Build WhatsApp Tray for r3dfox (Windows 7)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Also publish a GitHub Release with the EXE?'
+        required: false
+        default: 'true'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows7:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source files
+        uses: actions/checkout@v4
+
+      - name: Package r3dfox Add-on (.xpi)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+          $xpiPath = Join-Path (Get-Location) "dist\whatsapp-r3dfox-addon.xpi"
+          if (Test-Path $xpiPath) { Remove-Item $xpiPath -Force }
+
+          $extDir = (Resolve-Path "extension").Path
+          $zip = [System.IO.Compression.ZipFile]::Open($xpiPath, [System.IO.Compression.ZipArchiveMode]::Create)
+          try {
+            Get-ChildItem -Path $extDir -Recurse -File | ForEach-Object {
+              $rel = $_.FullName.Substring($extDir.Length + 1).Replace('\', '/')
+              [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $zip,
+                $_.FullName,
+                $rel,
+                [System.IO.Compression.CompressionLevel]::Optimal
+              ) | Out-Null
+            }
+          } finally {
+            $zip.Dispose()
+          }
+          Write-Host "Created $xpiPath"
+
+      - name: Compile Windows 7 Executables (.NET Framework 4.0)
+        shell: cmd
+        run: |
+          set CSC=C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe
+
+          echo Compiling WhatsAppTrayHost.exe...
+          "%CSC%" /nologo /target:winexe /platform:anycpu /optimize+ ^
+            /win32icon:assets\app.ico ^
+            /out:dist\WhatsAppTrayHost.exe ^
+            /r:System.Windows.Forms.dll ^
+            /r:System.Drawing.dll ^
+            /r:System.Web.Extensions.dll ^
+            native-host\WhatsAppTrayHost.cs
+          if errorlevel 1 exit /b 1
+
+          echo Compiling WhatsAppLauncher.exe...
+          "%CSC%" /nologo /target:winexe /platform:anycpu /optimize+ ^
+            /win32icon:assets\app.ico ^
+            /out:dist\WhatsAppLauncher.exe ^
+            /r:System.Windows.Forms.dll ^
+            launcher\WhatsAppLauncher.cs
+          if errorlevel 1 exit /b 1
+
+          echo Compiling all-in-one WhatsApp-r3dfox-Setup.exe...
+          "%CSC%" /nologo /target:winexe /platform:anycpu /optimize+ ^
+            /win32icon:assets\app.ico ^
+            /out:dist\WhatsApp-r3dfox-Setup.exe ^
+            /r:System.Windows.Forms.dll ^
+            /r:System.Drawing.dll ^
+            /resource:dist\WhatsAppTrayHost.exe,WhatsAppTrayHost.exe ^
+            /resource:dist\WhatsAppLauncher.exe,WhatsAppLauncher.exe ^
+            /resource:dist\whatsapp-r3dfox-addon.xpi,whatsapp-r3dfox-addon.xpi ^
+            installer\Setup.cs
+          if errorlevel 1 exit /b 1
+
+          echo Build complete!
+          dir dist
+
+      - name: Upload downloadable Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WhatsApp-r3dfox-Windows7-Installer
+          path: |
+            dist/WhatsApp-r3dfox-Setup.exe
+            dist/whatsapp-r3dfox-addon.xpi
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.0.{0}', github.run_number) }}
+          name: WhatsApp Tray for r3dfox (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.0.{0}', github.run_number) }})
+          body: |
+            ### Windows 7 All-in-One Installer
+            1. Download **`WhatsApp-r3dfox-Setup.exe`** below.
+            2. Double-click it on Windows 7 and click **Install & Open Add-on**.
+            3. Click **Add** when r3dfox asks to install the **WhatsApp Tray** add-on.
+            4. Click the green **W** button on your r3dfox toolbar to hide WhatsApp into the system tray and test toast popups!
+          files: |
+            dist/WhatsApp-r3dfox-Setup.exe
+            dist/whatsapp-r3dfox-addon.xpi
