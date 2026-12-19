@@ -13,7 +13,7 @@
       syncConfigToPage();
       setTimeout(function () {
         postToPage({ type: "REQUEST_SYNC" });
-      }, 2000);
+      }, 1500);
     };
   } catch (e) {}
 
@@ -35,7 +35,6 @@
     });
   }
 
-  // Relay events from page-hook.js -> background.js
   window.addEventListener("message", function (event) {
     if (event.source !== window) return;
     var data = event.data;
@@ -52,6 +51,7 @@
       api.runtime.sendMessage({
         type: "WA_STATE_SNAPSHOT",
         loggedIn: Boolean(data.loggedIn),
+        sessionConflict: Boolean(data.sessionConflict),
         serverState: data.serverState || "online",
         serverLabel: data.serverLabel || "Server: Online",
         activeChat: data.activeChat || "",
@@ -93,7 +93,6 @@
     }
   });
 
-  // Receive commands from background.js -> relay to page-hook.js
   api.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     if (!msg || !msg.type) return;
 
@@ -104,6 +103,8 @@
       });
     } else if (msg.type === "REQUEST_SYNC") {
       postToPage({ type: "REQUEST_SYNC" });
+    } else if (msg.type === "AUTO_USE_HERE") {
+      postToPage({ type: "AUTO_USE_HERE" });
     } else if (msg.type === "SELECT_CHAT") {
       postToPage({ type: "SELECT_CHAT", title: msg.title || "" });
     } else if (msg.type === "SEND_MESSAGE") {
@@ -145,5 +146,5 @@
   }
 
   setInterval(checkTitleUnread, 2500);
-  setTimeout(syncConfigToPage, 1500);
+  setTimeout(syncConfigToPage, 1200);
 })();
