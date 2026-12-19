@@ -36,7 +36,7 @@ namespace WhatsAppTraySetup
 
         public SetupForm()
         {
-            this.Text = "WhatsApp Mini Messenger for r3dfox - Setup (v3.0)";
+            this.Text = "WhatsApp Mini Messenger for r3dfox - Setup (v3.1)";
             this.ClientSize = new Size(510, 360);
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
@@ -57,7 +57,7 @@ namespace WhatsAppTraySetup
             this.Controls.Add(header);
 
             Label lblTitle = new Label();
-            lblTitle.Text = "WhatsApp Mini Messenger for r3dfox (v3.0)";
+            lblTitle.Text = "WhatsApp Mini Messenger for r3dfox (v3.1)";
             lblTitle.Font = new Font("Segoe UI", 13f, FontStyle.Bold);
             lblTitle.ForeColor = Color.FromArgb(37, 211, 102);
             lblTitle.SetBounds(18, 12, 470, 26);
@@ -106,7 +106,7 @@ namespace WhatsAppTraySetup
             this.Controls.Add(chkStartup);
 
             lblStatus = new Label();
-            lblStatus.Text = "Ready to install or upgrade to v3.0. No administrator password required.";
+            lblStatus.Text = "Ready to install or upgrade to v3.1. No administrator password required.";
             lblStatus.BackColor = Color.FromArgb(24, 34, 41);
             lblStatus.ForeColor = Color.FromArgb(209, 215, 219);
             lblStatus.Padding = new Padding(10, 8, 10, 8);
@@ -342,7 +342,7 @@ namespace WhatsAppTraySetup
 
                 btnOpenAddon.Enabled = true;
                 lblStatus.ForeColor = Color.FromArgb(37, 211, 102);
-                lblStatus.Text = "v3.0 installed! Opening the updated add-on in r3dfox — click 'Add', then refresh your WhatsApp Web tab.";
+                lblStatus.Text = "v3.1 installed! Opening the updated add-on in r3dfox — click 'Add', then refresh your WhatsApp Web tab.";
 
                 LaunchAddonInBrowser(browserPath, addonXpi);
             }
