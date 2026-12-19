@@ -48,6 +48,38 @@
     }
   }
 
+  function queryWhatsAppTab(callback) {
+    api.tabs.query({ url: "https://web.whatsapp.com/*" }, function (tabs) {
+      if (api.runtime.lastError || !tabs || tabs.length === 0) {
+        callback(null);
+      } else {
+        callback(tabs[0]);
+      }
+    });
+  }
+
+  function sendToWhatsAppTab(payload, callback) {
+    queryWhatsAppTab(function (tab) {
+      if (!tab) {
+        sendToHost({
+          cmd: "state_update",
+          whatsappOpen: false,
+          loggedIn: false,
+          activeChat: "",
+          chats: [],
+          messages: []
+        });
+        if (callback) callback(false);
+        return;
+      }
+
+      api.tabs.sendMessage(tab.id, payload, function () {
+        var hadErr = Boolean(api.runtime.lastError);
+        if (callback) callback(!hadErr);
+      });
+    });
+  }
+
   function broadcastConfigToTabs() {
     api.tabs.query({ url: "https://web.whatsapp.com/*" }, function (tabs) {
       if (api.runtime.lastError || !tabs) return;
@@ -56,7 +88,6 @@
           type: "CONFIG_UPDATED",
           useCustomToast: Boolean(isConnected && settings.customToast)
         }, function () {
-          // Ignore tabs that haven't finished loading
           void api.runtime.lastError;
         });
       }
@@ -88,12 +119,11 @@
     });
   }
 
-  function focusOrOpenWhatsApp(pinTab, callback) {
-    api.tabs.query({ url: "https://web.whatsapp.com/*" }, function (tabs) {
-      if (!api.runtime.lastError && tabs && tabs.length > 0) {
-        var tab = tabs[0];
+  function focusOrOpenWhatsApp(pinTab, focusWindow, callback) {
+    queryWhatsAppTab(function (tab) {
+      if (tab) {
         api.tabs.update(tab.id, { active: true, pinned: pinTab ? true : tab.pinned }, function () {
-          if (tab.windowId !== undefined) {
+          if (focusWindow && tab.windowId !== undefined) {
             api.windows.update(tab.windowId, { focused: true }, function () {
               void api.runtime.lastError;
               if (callback) callback(tab);
@@ -127,8 +157,25 @@
 
       nativePort.onMessage.addListener(function (msg) {
         if (!msg || !msg.cmd) return;
+
         if (msg.cmd === "focus_whatsapp") {
-          focusOrOpenWhatsApp(false);
+          focusOrOpenWhatsApp(true, true);
+        } else if (msg.cmd === "ensure_whatsapp_tab") {
+          focusOrOpenWhatsApp(true, false, function () {
+            setTimeout(function () {
+              sendToWhatsAppTab({ type: "REQUEST_SYNC" });
+            }, 2500);
+          });
+        } else if (msg.cmd === "request_sync") {
+          sendToWhatsAppTab({ type: "REQUEST_SYNC" });
+        } else if (msg.cmd === "select_chat") {
+          sendToWhatsAppTab({ type: "SELECT_CHAT", title: msg.title || "" });
+        } else if (msg.cmd === "send_message") {
+          sendToWhatsAppTab({
+            type: "SEND_MESSAGE",
+            text: msg.text || "",
+            chatTitle: msg.chatTitle || ""
+          });
         }
       });
 
@@ -143,6 +190,9 @@
 
       pushConfigToHost();
       broadcastConfigToTabs();
+      setTimeout(function () {
+        sendToWhatsAppTab({ type: "REQUEST_SYNC" });
+      }, 1000);
     } catch (e) {
       nativePort = null;
       isConnected = false;
@@ -156,10 +206,10 @@
     if (!msg || !msg.type) return;
 
     if (msg.type === "GET_STATUS") {
-      api.tabs.query({ url: "https://web.whatsapp.com/*" }, function (tabs) {
+      queryWhatsAppTab(function (tab) {
         sendResponse({
           connected: isConnected,
-          whatsappOpen: Boolean(tabs && tabs.length > 0),
+          whatsappOpen: Boolean(tab),
           settings: settings
         });
       });
@@ -179,8 +229,42 @@
       return;
     }
 
+    if (msg.type === "WA_STATE_SNAPSHOT") {
+      if (isConnected) {
+        sendToHost({
+          cmd: "state_update",
+          whatsappOpen: true,
+          loggedIn: Boolean(msg.loggedIn),
+          activeChat: msg.activeChat || "",
+          chats: msg.chats || [],
+          messages: msg.messages || []
+        });
+      }
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.type === "WA_SEND_RESULT") {
+      if (isConnected) {
+        sendToHost({
+          cmd: "send_result",
+          ok: Boolean(msg.ok),
+          error: msg.error || ""
+        });
+      }
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.type === "OPEN_MINI_MESSENGER") {
+      var sentOpen = sendToHost({ cmd: "open_messenger" });
+      sendToWhatsAppTab({ type: "REQUEST_SYNC" });
+      sendResponse({ ok: sentOpen });
+      return;
+    }
+
     if (msg.type === "HIDE_TO_TRAY") {
-      focusOrOpenWhatsApp(true, function () {
+      focusOrOpenWhatsApp(true, false, function () {
         setTimeout(function () {
           var sent = sendToHost({ cmd: "hide" });
           sendResponse({ ok: sent });
@@ -190,20 +274,20 @@
     }
 
     if (msg.type === "OPEN_WHATSAPP") {
-      focusOrOpenWhatsApp(true, function () {
+      focusOrOpenWhatsApp(true, true, function () {
         sendResponse({ ok: true });
       });
       return true;
     }
 
     if (msg.type === "TEST_TOAST") {
-      var sent = sendToHost({
+      var sentTest = sendToHost({
         cmd: "toast",
         title: "WhatsApp Tray Test",
-        body: "Looking good! Incoming WhatsApp messages will pop up right here.",
+        body: "Click this popup to open your Mini Messenger right above the tray!",
         sound: settings.soundEnabled
       });
-      sendResponse({ ok: sent });
+      sendResponse({ ok: sentTest });
       return;
     }
 
@@ -228,7 +312,6 @@
     }
   });
 
-  // Boot up
   loadSettings(function () {
     connectNativeHost();
   });
