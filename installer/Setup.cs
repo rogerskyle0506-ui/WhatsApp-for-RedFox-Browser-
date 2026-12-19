@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -35,8 +36,8 @@ namespace WhatsAppTraySetup
 
         public SetupForm()
         {
-            this.Text = "WhatsApp Tray for r3dfox - Setup";
-            this.ClientSize = new Size(510, 355);
+            this.Text = "WhatsApp Mini Messenger for r3dfox - Setup (v2.0)";
+            this.ClientSize = new Size(510, 360);
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.StartPosition = FormStartPosition.CenterScreen;
@@ -50,27 +51,25 @@ namespace WhatsAppTraySetup
             }
             catch { }
 
-            // Top banner
             Panel header = new Panel();
             header.BackColor = Color.FromArgb(24, 34, 41);
             header.SetBounds(0, 0, 510, 68);
             this.Controls.Add(header);
 
             Label lblTitle = new Label();
-            lblTitle.Text = "WhatsApp Tray for r3dfox (Windows 7)";
-            lblTitle.Font = new Font("Segoe UI", 13.5f, FontStyle.Bold);
+            lblTitle.Text = "WhatsApp Mini Messenger for r3dfox (v2.0)";
+            lblTitle.Font = new Font("Segoe UI", 13f, FontStyle.Bold);
             lblTitle.ForeColor = Color.FromArgb(37, 211, 102);
             lblTitle.SetBounds(18, 12, 470, 26);
             header.Controls.Add(lblTitle);
 
             Label lblSub = new Label();
-            lblSub.Text = "Installs the Windows 7 system tray helper, toast popups, and r3dfox add-on.";
+            lblSub.Text = "Tray Mini Chat Window, Quick Reply, Toast Popups & r3dfox Add-on.";
             lblSub.Font = new Font("Segoe UI", 8.8f);
             lblSub.ForeColor = Color.FromArgb(160, 174, 184);
             lblSub.SetBounds(18, 40, 475, 20);
             header.Controls.Add(lblSub);
 
-            // Browser path selector
             Label lblBrowser = new Label();
             lblBrowser.Text = "r3dfox / Firefox Program Location:";
             lblBrowser.SetBounds(18, 84, 350, 20);
@@ -94,7 +93,6 @@ namespace WhatsAppTraySetup
             btnBrowse.Click += OnBrowseClick;
             this.Controls.Add(btnBrowse);
 
-            // Checkboxes
             chkDesktopShortcut = new CheckBox();
             chkDesktopShortcut.Text = "Create 'WhatsApp for r3dfox' shortcut on Desktop";
             chkDesktopShortcut.Checked = true;
@@ -107,20 +105,18 @@ namespace WhatsAppTraySetup
             chkStartup.SetBounds(18, 178, 460, 24);
             this.Controls.Add(chkStartup);
 
-            // Status box
             lblStatus = new Label();
-            lblStatus.Text = "Ready to install. No administrator password required.";
+            lblStatus.Text = "Ready to install or upgrade. No administrator password required.";
             lblStatus.BackColor = Color.FromArgb(24, 34, 41);
             lblStatus.ForeColor = Color.FromArgb(209, 215, 219);
             lblStatus.Padding = new Padding(10, 8, 10, 8);
-            lblStatus.SetBounds(18, 216, 474, 62);
+            lblStatus.SetBounds(18, 216, 474, 64);
             this.Controls.Add(lblStatus);
 
-            // Buttons
             btnInstall = new Button();
-            btnInstall.Text = "Install & Open Add-on";
+            btnInstall.Text = "Install / Upgrade";
             btnInstall.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            btnInstall.SetBounds(18, 296, 185, 38);
+            btnInstall.SetBounds(18, 298, 185, 38);
             btnInstall.FlatStyle = FlatStyle.Flat;
             btnInstall.BackColor = Color.FromArgb(37, 211, 102);
             btnInstall.ForeColor = Color.FromArgb(11, 20, 26);
@@ -131,7 +127,7 @@ namespace WhatsAppTraySetup
 
             btnOpenAddon = new Button();
             btnOpenAddon.Text = "Re-Open Add-on";
-            btnOpenAddon.SetBounds(213, 296, 138, 38);
+            btnOpenAddon.SetBounds(213, 298, 138, 38);
             btnOpenAddon.FlatStyle = FlatStyle.Flat;
             btnOpenAddon.BackColor = Color.FromArgb(32, 44, 51);
             btnOpenAddon.ForeColor = Color.White;
@@ -143,7 +139,7 @@ namespace WhatsAppTraySetup
 
             btnUninstall = new Button();
             btnUninstall.Text = "Uninstall";
-            btnUninstall.SetBounds(361, 296, 131, 38);
+            btnUninstall.SetBounds(361, 298, 131, 38);
             btnUninstall.FlatStyle = FlatStyle.Flat;
             btnUninstall.BackColor = Color.FromArgb(56, 30, 34);
             btnUninstall.ForeColor = Color.FromArgb(255, 180, 180);
@@ -155,6 +151,13 @@ namespace WhatsAppTraySetup
 
         private string DetectBrowserPath()
         {
+            string savedCfg = Path.Combine(InstallDir, "browser_path.txt");
+            if (File.Exists(savedCfg))
+            {
+                string saved = File.ReadAllText(savedCfg).Trim();
+                if (File.Exists(saved)) return saved;
+            }
+
             string[] candidates = new string[]
             {
                 @"C:\Program Files\Eclipse Community\r3dfox\r3dfox.exe",
@@ -168,10 +171,7 @@ namespace WhatsAppTraySetup
 
             for (int i = 0; i < candidates.Length; i++)
             {
-                if (File.Exists(candidates[i]))
-                {
-                    return candidates[i];
-                }
+                if (File.Exists(candidates[i])) return candidates[i];
             }
             return "";
         }
@@ -189,25 +189,41 @@ namespace WhatsAppTraySetup
             }
         }
 
-        private void ExtractResource(string resourceName, string destinationPath)
+        private void ExtractResourceWithRetry(string resourceName, string destinationPath)
         {
             Assembly asm = Assembly.GetExecutingAssembly();
-            using (Stream s = asm.GetManifestResourceStream(resourceName))
+            Exception lastErr = null;
+
+            for (int attempt = 0; attempt < 4; attempt++)
             {
-                if (s == null)
+                try
                 {
-                    throw new Exception("Embedded resource missing: " + resourceName);
-                }
-                using (FileStream fs = new FileStream(destinationPath, FileMode.Create, FileAccess.Write))
-                {
-                    byte[] buffer = new byte[8192];
-                    int bytesRead;
-                    while ((bytesRead = s.Read(buffer, 0, buffer.Length)) > 0)
+                    using (Stream s = asm.GetManifestResourceStream(resourceName))
                     {
-                        fs.Write(buffer, 0, bytesRead);
+                        if (s == null)
+                            throw new Exception("Embedded resource missing: " + resourceName);
+
+                        using (FileStream fs = new FileStream(destinationPath, FileMode.Create, FileAccess.Write))
+                        {
+                            byte[] buffer = new byte[8192];
+                            int bytesRead;
+                            while ((bytesRead = s.Read(buffer, 0, buffer.Length)) > 0)
+                            {
+                                fs.Write(buffer, 0, bytesRead);
+                            }
+                        }
                     }
+                    return;
+                }
+                catch (IOException ex)
+                {
+                    lastErr = ex;
+                    StopRunningHelper();
+                    Thread.Sleep(350);
                 }
             }
+
+            if (lastErr != null) throw lastErr;
         }
 
         private void CreateShortcut(string shortcutPath, string targetPath, string arguments, string workingDir)
@@ -227,7 +243,7 @@ namespace WhatsAppTraySetup
             scType.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut, new object[] { arguments });
             scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { workingDir });
             scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { targetPath + ",0" });
-            scType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "Open WhatsApp Web in r3dfox with System Tray & Toast Popups" });
+            scType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "Open WhatsApp Mini Messenger for r3dfox" });
             scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
         }
 
@@ -263,9 +279,7 @@ namespace WhatsAppTraySetup
                 StopRunningHelper();
 
                 if (!Directory.Exists(InstallDir))
-                {
                     Directory.CreateDirectory(InstallDir);
-                }
 
                 string hostExe = Path.Combine(InstallDir, "WhatsAppTrayHost.exe");
                 string launcherExe = Path.Combine(InstallDir, "WhatsAppLauncher.exe");
@@ -273,25 +287,23 @@ namespace WhatsAppTraySetup
                 string manifestPath = Path.Combine(InstallDir, "whatsapp_tray_host.json");
                 string browserCfg = Path.Combine(InstallDir, "browser_path.txt");
 
-                ExtractResource("WhatsAppTrayHost.exe", hostExe);
-                ExtractResource("WhatsAppLauncher.exe", launcherExe);
-                ExtractResource("whatsapp-r3dfox-addon.xpi", addonXpi);
+                ExtractResourceWithRetry("WhatsAppTrayHost.exe", hostExe);
+                ExtractResourceWithRetry("WhatsAppLauncher.exe", launcherExe);
+                ExtractResourceWithRetry("whatsapp-r3dfox-addon.xpi", addonXpi);
 
                 File.WriteAllText(browserCfg, browserPath);
 
-                // Write Native Messaging Host manifest JSON
                 string escapedExe = hostExe.Replace("\\", "\\\\");
                 string manifestJson =
                     "{\r\n" +
                     "  \"name\": \"" + HOST_NAME + "\",\r\n" +
-                    "  \"description\": \"Windows 7 System Tray & Toast Notification Helper for WhatsApp on r3dfox\",\r\n" +
+                    "  \"description\": \"Windows 7 Mini Messenger, System Tray & Toast Helper for WhatsApp on r3dfox\",\r\n" +
                     "  \"path\": \"" + escapedExe + "\",\r\n" +
                     "  \"type\": \"stdio\",\r\n" +
                     "  \"allowed_extensions\": [\"" + ADDON_ID + "\"]\r\n" +
                     "}\r\n";
                 File.WriteAllText(manifestPath, manifestJson);
 
-                // Register Native Messaging Host for both Mozilla/Firefox and Eclipse Community/r3dfox
                 string[] regRoots = new string[]
                 {
                     @"Software\Mozilla\NativeMessagingHosts\" + HOST_NAME,
@@ -302,14 +314,10 @@ namespace WhatsAppTraySetup
                 {
                     using (RegistryKey key = Registry.CurrentUser.CreateSubKey(regRoots[i]))
                     {
-                        if (key != null)
-                        {
-                            key.SetValue("", manifestPath);
-                        }
+                        if (key != null) key.SetValue("", manifestPath);
                     }
                 }
 
-                // Optional Desktop shortcut
                 if (chkDesktopShortcut.Checked)
                 {
                     string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -317,7 +325,6 @@ namespace WhatsAppTraySetup
                     CreateShortcut(lnk, launcherExe, "", InstallDir);
                 }
 
-                // Optional Start with Windows
                 using (RegistryKey runKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
                 {
                     if (runKey != null)
@@ -335,7 +342,7 @@ namespace WhatsAppTraySetup
 
                 btnOpenAddon.Enabled = true;
                 lblStatus.ForeColor = Color.FromArgb(37, 211, 102);
-                lblStatus.Text = "Helper installed! Opening the add-on in r3dfox now — click 'Add' when r3dfox asks.";
+                lblStatus.Text = "v2.0 installed! Opening the updated add-on in r3dfox — click 'Add', then refresh your WhatsApp Web tab.";
 
                 LaunchAddonInBrowser(browserPath, addonXpi);
             }
@@ -361,7 +368,7 @@ namespace WhatsAppTraySetup
             {
                 MessageBox.Show(
                     "Helper is installed, but could not auto-open r3dfox.\n\n" +
-                    "Drag this file directly into your r3dfox window to install the add-on:\n" + addonXpi + "\n\n" + ex.Message,
+                    "Drag this file into your r3dfox window to update the add-on:\n" + addonXpi + "\n\n" + ex.Message,
                     "Manual Add-on Step",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information
@@ -382,7 +389,7 @@ namespace WhatsAppTraySetup
         private void OnUninstallClick(object sender, EventArgs e)
         {
             DialogResult res = MessageBox.Show(
-                "Remove the WhatsApp Tray helper, startup entry, and desktop shortcut?\n\n" +
+                "Remove the WhatsApp Mini Messenger helper, startup entry, and desktop shortcut?\n\n" +
                 "(You can also remove the add-on from r3dfox under Menu -> Add-ons and themes.)",
                 "Uninstall WhatsApp Tray",
                 MessageBoxButtons.YesNo,
@@ -410,9 +417,7 @@ namespace WhatsAppTraySetup
                     using (RegistryKey runKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
                     {
                         if (runKey != null && runKey.GetValue(STARTUP_REG_NAME) != null)
-                        {
                             runKey.DeleteValue(STARTUP_REG_NAME, false);
-                        }
                     }
                 }
                 catch { }
@@ -427,9 +432,7 @@ namespace WhatsAppTraySetup
                 try
                 {
                     if (Directory.Exists(InstallDir))
-                    {
                         Directory.Delete(InstallDir, true);
-                    }
                 }
                 catch { }
 
