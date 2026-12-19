@@ -9,11 +9,18 @@
   var isConnected = false;
   var reconnectTimer = null;
 
+  var activeWhatsAppTabId = null;
+  var isDeduplicating = false;
+
   var settings = {
     soundEnabled: true,
     customToast: true,
     autoMinimizeToTray: true
   };
+
+  function isWhatsAppUrl(url) {
+    return typeof url === "string" && url.indexOf("https://web.whatsapp.com") === 0;
+  }
 
   function loadSettings(callback) {
     api.storage.local.get(settings, function (stored) {
@@ -48,23 +55,118 @@
     }
   }
 
-  function queryWhatsAppTab(callback) {
+  // Ensures only ONE web.whatsapp.com tab ever exists in r3dfox so "Use here" conflicts never happen
+  function dedupeWhatsAppTabs(preferTabId, focusKeeperIfDupeWasActive, callback) {
+    if (isDeduplicating) {
+      querySingleWhatsAppTab(callback);
+      return;
+    }
+
     api.tabs.query({ url: "https://web.whatsapp.com/*" }, function (tabs) {
       if (api.runtime.lastError || !tabs || tabs.length === 0) {
-        callback(null);
+        activeWhatsAppTabId = null;
+        if (callback) callback(null);
+        return;
+      }
+
+      if (tabs.length === 1) {
+        activeWhatsAppTabId = tabs[0].id;
+        if (callback) callback(tabs[0]);
+        return;
+      }
+
+      isDeduplicating = true;
+      var keeper = null;
+
+      if (activeWhatsAppTabId !== null) {
+        for (var a = 0; a < tabs.length; a++) {
+          if (tabs[a].id === activeWhatsAppTabId) { keeper = tabs[a]; break; }
+        }
+      }
+      if (!keeper && preferTabId !== null && preferTabId !== undefined) {
+        for (var b = 0; b < tabs.length; b++) {
+          if (tabs[b].id === preferTabId) { keeper = tabs[b]; break; }
+        }
+      }
+      if (!keeper) {
+        for (var c = 0; c < tabs.length; c++) {
+          if (tabs[c].pinned) { keeper = tabs[c]; break; }
+        }
+      }
+      if (!keeper) keeper = tabs[0];
+
+      activeWhatsAppTabId = keeper.id;
+
+      var toClose = [];
+      var closedActiveTab = false;
+      for (var i = 0; i < tabs.length; i++) {
+        if (tabs[i].id !== keeper.id) {
+          if (tabs[i].active) closedActiveTab = true;
+          toClose.push(tabs[i].id);
+        }
+      }
+
+      var finish = function () {
+        isDeduplicating = false;
+        setTimeout(function () {
+          api.tabs.sendMessage(keeper.id, { type: "AUTO_USE_HERE" }, function () {
+            void api.runtime.lastError;
+          });
+        }, 350);
+
+        if (closedActiveTab && focusKeeperIfDupeWasActive) {
+          api.tabs.update(keeper.id, { active: true }, function () {
+            void api.runtime.lastError;
+            if (keeper.windowId !== undefined) {
+              api.windows.update(keeper.windowId, { focused: true }, function () {
+                void api.runtime.lastError;
+              });
+            }
+          });
+        }
+        if (callback) callback(keeper);
+      };
+
+      if (toClose.length > 0) {
+        api.tabs.remove(toClose, function () {
+          void api.runtime.lastError;
+          finish();
+        });
       } else {
-        callback(tabs[0]);
+        finish();
       }
     });
   }
 
+  function querySingleWhatsAppTab(callback) {
+    api.tabs.query({ url: "https://web.whatsapp.com/*" }, function (tabs) {
+      if (api.runtime.lastError || !tabs || tabs.length === 0) {
+        if (callback) callback(null);
+        return;
+      }
+      if (tabs.length === 1) {
+        activeWhatsAppTabId = tabs[0].id;
+        if (callback) callback(tabs[0]);
+        return;
+      }
+      for (var i = 0; i < tabs.length; i++) {
+        if (tabs[i].id === activeWhatsAppTabId) {
+          if (callback) callback(tabs[i]);
+          return;
+        }
+      }
+      if (callback) callback(tabs[0]);
+    });
+  }
+
   function sendToWhatsAppTab(payload, callback) {
-    queryWhatsAppTab(function (tab) {
+    dedupeWhatsAppTabs(null, false, function (tab) {
       if (!tab) {
         sendToHost({
           cmd: "state_update",
           whatsappOpen: false,
           loggedIn: false,
+          sessionConflict: false,
           serverState: "offline",
           serverLabel: "WhatsApp Tab Closed",
           activeChat: "",
@@ -126,9 +228,10 @@
   }
 
   function focusOrOpenWhatsApp(pinTab, focusWindow, callback) {
-    queryWhatsAppTab(function (tab) {
+    dedupeWhatsAppTabs(null, false, function (tab) {
       if (tab) {
         api.tabs.update(tab.id, { active: true, pinned: pinTab ? true : tab.pinned }, function () {
+          void api.runtime.lastError;
           if (focusWindow && tab.windowId !== undefined) {
             api.windows.update(tab.windowId, { focused: true }, function () {
               void api.runtime.lastError;
@@ -140,6 +243,7 @@
         });
       } else {
         api.tabs.create({ url: WHATSAPP_URL, active: true, pinned: Boolean(pinTab) }, function (newTab) {
+          if (newTab) activeWhatsAppTabId = newTab.id;
           if (callback) callback(newTab);
         });
       }
@@ -170,8 +274,10 @@
           focusOrOpenWhatsApp(true, false, function () {
             setTimeout(function () {
               sendToWhatsAppTab({ type: "REQUEST_SYNC" });
-            }, 2500);
+            }, 2200);
           });
+        } else if (msg.cmd === "use_here") {
+          sendToWhatsAppTab({ type: "AUTO_USE_HERE" });
         } else if (msg.cmd === "request_sync") {
           sendToWhatsAppTab({ type: "REQUEST_SYNC" });
         } else if (msg.cmd === "select_chat") {
@@ -205,7 +311,7 @@
       broadcastConfigToTabs();
       setTimeout(function () {
         sendToWhatsAppTab({ type: "REQUEST_SYNC" });
-      }, 1000);
+      }, 900);
     } catch (e) {
       nativePort = null;
       isConnected = false;
@@ -214,11 +320,60 @@
     }
   }
 
+  // Auto-deduplicate whenever a second WhatsApp tab opens, and auto-sync when loaded
+  api.tabs.onUpdated.addListener(function (tabId, changeInfo, tab) {
+    var url = changeInfo.url || (tab && tab.url) || "";
+    if (!isWhatsAppUrl(url)) return;
+
+    if (changeInfo.url || changeInfo.status === "loading") {
+      dedupeWhatsAppTabs(activeWhatsAppTabId, true);
+    }
+
+    if (changeInfo.status === "complete") {
+      dedupeWhatsAppTabs(activeWhatsAppTabId, true, function (keeper) {
+        if (keeper && keeper.id === tabId) {
+          setTimeout(function () {
+            api.tabs.sendMessage(tabId, { type: "REQUEST_SYNC" }, function () {
+              void api.runtime.lastError;
+            });
+          }, 1200);
+        }
+      });
+    }
+  });
+
+  api.tabs.onRemoved.addListener(function (tabId) {
+    if (tabId === activeWhatsAppTabId) {
+      activeWhatsAppTabId = null;
+      querySingleWhatsAppTab(function (remaining) {
+        if (!remaining) {
+          sendToHost({
+            cmd: "state_update",
+            whatsappOpen: false,
+            loggedIn: false,
+            sessionConflict: false,
+            serverState: "offline",
+            serverLabel: "WhatsApp Tab Closed",
+            activeChat: "",
+            activeChatStatus: "",
+            activeChatOnline: false,
+            activeChatTyping: false,
+            chats: [],
+            messages: [],
+            emojiIcons: {}
+          });
+        }
+      });
+    }
+  });
+
   api.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     if (!msg || !msg.type) return;
 
+    var senderTabId = (sender && sender.tab && sender.tab.id !== undefined) ? sender.tab.id : null;
+
     if (msg.type === "GET_STATUS") {
-      queryWhatsAppTab(function (tab) {
+      querySingleWhatsAppTab(function (tab) {
         sendResponse({
           connected: isConnected,
           whatsappOpen: Boolean(tab),
@@ -229,6 +384,7 @@
     }
 
     if (msg.type === "WA_NOTIFICATION") {
+      if (senderTabId !== null) activeWhatsAppTabId = senderTabId;
       if (isConnected && settings.customToast) {
         sendToHost({
           cmd: "toast",
@@ -242,11 +398,19 @@
     }
 
     if (msg.type === "WA_STATE_SNAPSHOT") {
+      if (msg.loggedIn && senderTabId !== null) {
+        activeWhatsAppTabId = senderTabId;
+      } else if (activeWhatsAppTabId !== null && senderTabId !== null && senderTabId !== activeWhatsAppTabId) {
+        sendResponse({ ok: true });
+        return;
+      }
+
       if (isConnected) {
         sendToHost({
           cmd: "state_update",
           whatsappOpen: true,
           loggedIn: Boolean(msg.loggedIn),
+          sessionConflict: Boolean(msg.sessionConflict),
           serverState: msg.serverState || "online",
           serverLabel: msg.serverLabel || "Server: Online",
           activeChat: msg.activeChat || "",
