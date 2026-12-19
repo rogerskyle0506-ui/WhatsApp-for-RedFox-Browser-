@@ -3,7 +3,6 @@
 
   var api = typeof browser !== "undefined" ? browser : chrome;
 
-  // Inject page-hook.js into WhatsApp Web page context at document_start
   try {
     var script = document.createElement("script");
     script.src = api.runtime.getURL("page-hook.js");
@@ -53,15 +52,43 @@
       api.runtime.sendMessage({
         type: "WA_STATE_SNAPSHOT",
         loggedIn: Boolean(data.loggedIn),
+        serverState: data.serverState || "online",
+        serverLabel: data.serverLabel || "Server: Online",
         activeChat: data.activeChat || "",
+        activeChatStatus: data.activeChatStatus || "",
+        activeChatOnline: Boolean(data.activeChatOnline),
+        activeChatTyping: Boolean(data.activeChatTyping),
         chats: Array.isArray(data.chats) ? data.chats : [],
-        messages: Array.isArray(data.messages) ? data.messages : []
+        messages: Array.isArray(data.messages) ? data.messages : [],
+        emojiIcons: data.emojiIcons || {}
       });
     } else if (data.type === "SEND_RESULT") {
       api.runtime.sendMessage({
         type: "WA_SEND_RESULT",
         ok: Boolean(data.ok),
         error: data.error || ""
+      });
+    } else if (data.type === "MEDIA_STATUS") {
+      api.runtime.sendMessage({
+        type: "WA_MEDIA_STATUS",
+        requestId: data.requestId || "",
+        status: data.status || ""
+      });
+    } else if (data.type === "MEDIA_CHUNK") {
+      api.runtime.sendMessage({
+        type: "WA_MEDIA_CHUNK",
+        requestId: data.requestId || "",
+        mediaType: data.mediaType || "photo",
+        mime: data.mime || "image/jpeg",
+        index: data.index || 0,
+        total: data.total || 1,
+        data: data.data || ""
+      });
+    } else if (data.type === "MEDIA_ERROR") {
+      api.runtime.sendMessage({
+        type: "WA_MEDIA_ERROR",
+        requestId: data.requestId || "",
+        error: data.error || "Failed to load media."
       });
     }
   });
@@ -85,12 +112,18 @@
         text: msg.text || "",
         chatTitle: msg.chatTitle || ""
       });
+    } else if (msg.type === "REQUEST_MEDIA") {
+      postToPage({
+        type: "REQUEST_MEDIA",
+        requestId: msg.requestId || "",
+        mediaId: msg.mediaId || "",
+        mediaType: msg.mediaType || "photo"
+      });
     }
 
     if (sendResponse) sendResponse({ ok: true });
   });
 
-  // Title fallback watcher in case browser Notification permission isn't enabled yet
   function checkTitleUnread() {
     var m = /^\((\d+)\)\s*WhatsApp/i.exec(document.title || "");
     var count = m ? parseInt(m[1], 10) : 0;
