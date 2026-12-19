@@ -12,6 +12,9 @@
   var emojiIconCache = {};   // emoji string -> base64 PNG (24x24 verified non-transparent)
   var mediaNodeMap = {};     // mediaId -> { el, type, dataId }
   var isFetchingMedia = false;
+  var isSendingMessage = false;
+  var lastSentText = "";
+  var lastSentAt = 0;
   var wasLoggedIn = false;
 
   function postToContent(payload) {
@@ -665,6 +668,10 @@
         if (sp.closest && sp.closest('[aria-label*="Quoted" i], .quoted-mention')) {
           continue;
         }
+        // Skip nested selectable-text spans so the same text/link is never extracted twice
+        if (sp.parentElement && sp.parentElement.closest && sp.parentElement.closest("span.selectable-text")) {
+          continue;
+        }
         var clone = sp.cloneNode(true);
         var inlineEmojis = clone.querySelectorAll("img[alt]");
         for (var eIdx = 0; eIdx < inlineEmojis.length; eIdx++) {
@@ -1134,23 +1141,100 @@
     return null;
   }
 
-  function insertTextIntoComposer(box, text) {
+  function selectAllInComposer(box) {
     box.focus();
-
     try {
       var range = document.createRange();
       range.selectNodeContents(box);
-      range.collapse(false);
       var sel = window.getSelection();
       if (sel) {
         sel.removeAllRanges();
         sel.addRange(range);
       }
     } catch (e) {}
+  }
 
+  function clearComposer(box) {
+    selectAllInComposer(box);
+    try { document.execCommand("delete", false, null); } catch (e) {}
+    try {
+      box.dispatchEvent(new InputEvent("beforeinput", {
+        bubbles: true,
+        cancelable: true,
+        inputType: "deleteContentBackward"
+      }));
+    } catch (e) {}
+  }
+
+  function triggerSendNow(box, insertedOk) {
+    var sendBtn = findSendButton();
+    if (sendBtn) {
+      simulateClick(sendBtn);
+    } else {
+      var enterOpts = {
+        key: "Enter",
+        code: "Enter",
+        keyCode: 13,
+        which: 13,
+        bubbles: true,
+        cancelable: true
+      };
+      box.dispatchEvent(new KeyboardEvent("keydown", enterOpts));
+      box.dispatchEvent(new KeyboardEvent("keypress", enterOpts));
+      box.dispatchEvent(new KeyboardEvent("keyup", enterOpts));
+    }
+
+    isSendingMessage = false;
+    postToContent({
+      type: "SEND_RESULT",
+      ok: insertedOk
+    });
+
+    setTimeout(pushFullState, 350);
+    setTimeout(pushFullState, 950);
+  }
+
+  // Async one-strategy-at-a-time insertion so WhatsApp Web's Lexical editor
+  // finishes its async update before we ever consider a fallback (prevents 2x-4x repeats!)
+  function insertTextAsyncAndSend(box, rawText) {
+    // Normalize Windows CRLF line endings so multi-line messages paste cleanly in Lexical
+    var msgText = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    var expectedCompact = cleanText(msgText).replace(/\s+/g, "");
+
+    // Clear any leftover draft text first
+    if (cleanText(box.textContent).length > 0) {
+      clearComposer(box);
+    }
+
+    // Helper: check if Lexical already rendered the text (works for both single-line and multi-line messages)
+    function verifyOrSend(allowExecFallbackOnDupe) {
+      var currentCompact = cleanText(box.textContent).replace(/\s+/g, "");
+      if (currentCompact.length === 0) return false;
+
+      // Guard against Firefox + Lexical double-paste quirk even across multi-line paragraphs
+      if (allowExecFallbackOnDupe && expectedCompact.length > 0 && currentCompact.length >= expectedCompact.length * 2) {
+        if (currentCompact.indexOf(expectedCompact + expectedCompact) === 0) {
+          clearComposer(box);
+          setTimeout(function () {
+            selectAllInComposer(box);
+            try { document.execCommand("insertText", false, msgText); } catch (e) {}
+            setTimeout(function () {
+              triggerSendNow(box, cleanText(box.textContent).length > 0);
+            }, 120);
+          }, 70);
+          return true;
+        }
+      }
+
+      triggerSendNow(box, true);
+      return true;
+    }
+
+    // Strategy 1 (Primary): Single synthetic Paste event — wait 100ms for Lexical's async flush
+    selectAllInComposer(box);
     try {
       var dt = new DataTransfer();
-      dt.setData("text/plain", text);
+      dt.setData("text/plain", msgText);
       var pasteEvt = new ClipboardEvent("paste", {
         clipboardData: dt,
         bubbles: true,
@@ -1159,43 +1243,57 @@
       box.dispatchEvent(pasteEvt);
     } catch (e) {}
 
-    if (cleanText(box.textContent).length > 0) return true;
+    setTimeout(function () {
+      if (verifyOrSend(true)) return;
 
-    try {
-      document.execCommand("insertText", false, text);
-      box.dispatchEvent(new InputEvent("input", {
-        bubbles: true,
-        inputType: "insertText",
-        data: text
-      }));
-    } catch (e) {}
+      // Strategy 2 (Only if box is STILL completely empty after 100ms): execCommand ONLY (no extra synthetic input event)
+      selectAllInComposer(box);
+      try {
+        document.execCommand("insertText", false, msgText);
+      } catch (e) {}
 
-    if (cleanText(box.textContent).length > 0) return true;
+      setTimeout(function () {
+        if (verifyOrSend(false)) return;
 
-    try {
-      box.dispatchEvent(new InputEvent("beforeinput", {
-        bubbles: true,
-        cancelable: true,
-        inputType: "insertText",
-        data: text
-      }));
-      box.dispatchEvent(new InputEvent("input", {
-        bubbles: true,
-        inputType: "insertText",
-        data: text
-      }));
-    } catch (e) {}
+        // Strategy 3 (Last resort if still empty after another 100ms): single beforeinput event
+        selectAllInComposer(box);
+        try {
+          box.dispatchEvent(new InputEvent("beforeinput", {
+            bubbles: true,
+            cancelable: true,
+            inputType: "insertText",
+            data: msgText
+          }));
+        } catch (e) {}
 
-    return cleanText(box.textContent).length > 0;
+        setTimeout(function () {
+          var hasText = cleanText(box.textContent).length > 0;
+          triggerSendNow(box, hasText);
+        }, 100);
+      }, 100);
+    }, 100);
   }
 
   function sendTextToActiveChat(text, targetChat) {
     var msgText = String(text || "").trim();
     if (!msgText) return;
 
+    // Prevent accidental double-triggers or overlapping sends
+    var now = Date.now();
+    if (isSendingMessage) return;
+    if (msgText === lastSentText && (now - lastSentAt) < 1500) return;
+
+    isSendingMessage = true;
+    lastSentText = msgText;
+    lastSentAt = now;
+
+    // Safety timeout so lock can never get stuck
+    setTimeout(function () { isSendingMessage = false; }, 4000);
+
     var doSend = function () {
       var box = findComposerBox();
       if (!box) {
+        isSendingMessage = false;
         postToContent({
           type: "SEND_RESULT",
           ok: false,
@@ -1204,34 +1302,7 @@
         return;
       }
 
-      var inserted = insertTextIntoComposer(box, msgText);
-
-      setTimeout(function () {
-        var sendBtn = findSendButton();
-        if (sendBtn) {
-          simulateClick(sendBtn);
-        } else {
-          var enterOpts = {
-            key: "Enter",
-            code: "Enter",
-            keyCode: 13,
-            which: 13,
-            bubbles: true,
-            cancelable: true
-          };
-          box.dispatchEvent(new KeyboardEvent("keydown", enterOpts));
-          box.dispatchEvent(new KeyboardEvent("keypress", enterOpts));
-          box.dispatchEvent(new KeyboardEvent("keyup", enterOpts));
-        }
-
-        postToContent({
-          type: "SEND_RESULT",
-          ok: inserted
-        });
-
-        setTimeout(pushFullState, 350);
-        setTimeout(pushFullState, 900);
-      }, 140);
+      insertTextAsyncAndSend(box, msgText);
     };
 
     var currentTitle = getActiveChatTitle();
