@@ -8,7 +8,11 @@
     useCustomToast: true
   };
 
-  var isSendingMessage = false;
+  // In-memory caches to keep snapshots fast and lightweight
+  var thumbCache = {};       // cacheKey -> base64 JPEG thumbnail (no data: prefix)
+  var emojiIconCache = {};   // emoji string -> base64 PNG (24x24 full color)
+  var mediaNodeMap = {};     // mediaId -> { el, type, dataId }
+  var isFetchingMedia = false;
 
   function postToContent(payload) {
     try {
@@ -20,7 +24,7 @@
   }
 
   // -------------------------------------------------------------------
-  // 1. NOTIFICATION HOOK (Captures incoming WhatsApp Web notifications)
+  // 1. NOTIFICATION HOOK
   // -------------------------------------------------------------------
   function relayNotification(title, options) {
     var opts = options || {};
@@ -91,7 +95,7 @@
   }
 
   // -------------------------------------------------------------------
-  // 2. WHATSAPP WEB DOM READER (Chats + Last 20 Messages)
+  // 2. HELPERS: TEXT, EMOJI PNG RENDERER & THUMBNAIL CAPTURE
   // -------------------------------------------------------------------
   function cleanText(str) {
     if (!str) return "";
@@ -102,6 +106,237 @@
     return Boolean(document.querySelector("#pane-side"));
   }
 
+  function renderEmojiToPngBase64(emojiStr, sourceImgEl) {
+    if (!emojiStr) return "";
+    if (emojiIconCache[emojiStr]) return emojiIconCache[emojiStr];
+
+    try {
+      var c = document.createElement("canvas");
+      c.width = 24;
+      c.height = 24;
+      var ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, 24, 24);
+
+      var drawn = false;
+      // Try copying WhatsApp's crisp emoji image if same-origin / untainted
+      if (sourceImgEl && sourceImgEl.complete && sourceImgEl.naturalWidth > 0) {
+        try {
+          ctx.drawImage(sourceImgEl, 2, 2, 20, 20);
+          var testUrl = c.toDataURL("image/png");
+          if (testUrl && testUrl.indexOf("base64,") !== -1) {
+            drawn = true;
+            emojiIconCache[emojiStr] = testUrl.split("base64,")[1];
+            return emojiIconCache[emojiStr];
+          }
+        } catch (corsErr) {
+          // Canvas tainted by cross-origin emoji image; recreate clean canvas below
+          c = document.createElement("canvas");
+          c.width = 24;
+          c.height = 24;
+          ctx = c.getContext("2d");
+        }
+      }
+
+      if (!drawn) {
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "18px 'Twemoji Mozilla', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
+        ctx.fillText(emojiStr, 12, 13);
+        var url = c.toDataURL("image/png");
+        if (url && url.indexOf("base64,") !== -1) {
+          emojiIconCache[emojiStr] = url.split("base64,")[1];
+          return emojiIconCache[emojiStr];
+        }
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  function captureElementThumbnail(mediaEl, cacheKey, maxW) {
+    if (!mediaEl) return "";
+    if (cacheKey && thumbCache[cacheKey]) return thumbCache[cacheKey];
+
+    try {
+      var w = 0;
+      var h = 0;
+      if (mediaEl.tagName === "IMG") {
+        if (!mediaEl.complete || !mediaEl.naturalWidth || !mediaEl.naturalHeight) return "";
+        w = mediaEl.naturalWidth;
+        h = mediaEl.naturalHeight;
+      } else if (mediaEl.tagName === "VIDEO") {
+        if (!mediaEl.videoWidth || !mediaEl.videoHeight) return "";
+        w = mediaEl.videoWidth;
+        h = mediaEl.videoHeight;
+      } else {
+        return "";
+      }
+
+      // Skip tiny UI icons (emojis, checkmarks, avatars < 36px)
+      if (w < 36 || h < 36) return "";
+
+      var targetW = Math.min(maxW || 210, w);
+      var scale = targetW / w;
+      var targetH = Math.max(24, Math.round(h * scale));
+      if (targetH > 260) {
+        scale = 260 / h;
+        targetH = 260;
+        targetW = Math.max(24, Math.round(w * scale));
+      }
+
+      var c = document.createElement("canvas");
+      c.width = targetW;
+      c.height = targetH;
+      var ctx = c.getContext("2d");
+      ctx.drawImage(mediaEl, 0, 0, targetW, targetH);
+
+      var dataUrl = c.toDataURL("image/jpeg", 0.72);
+      if (dataUrl && dataUrl.indexOf("base64,") !== -1) {
+        var b64 = dataUrl.split("base64,")[1];
+        if (cacheKey) {
+          // Keep cache bounded
+          var keys = Object.keys(thumbCache);
+          if (keys.length > 80) {
+            delete thumbCache[keys[0]];
+          }
+          thumbCache[cacheKey] = b64;
+        }
+        return b64;
+      }
+    } catch (e) {
+      // Cross-origin image or decode not ready yet
+    }
+    return "";
+  }
+
+  function isRealMediaImg(img) {
+    if (!img || !img.src) return false;
+    var src = img.src;
+    // Exclude emoji sprites, SVG icons, and tiny profile pictures
+    if (img.classList && img.classList.contains("emoji")) return false;
+    if (src.indexOf("data:image/gif;base64,R0lGOD") === 0) return false;
+    if (src.indexOf("pps.whatsapp.net") !== -1) return false;
+    if (src.indexOf("blob:") === 0 || src.indexOf("data:image/") === 0) {
+      var rect = img.getBoundingClientRect ? img.getBoundingClientRect() : null;
+      var nw = img.naturalWidth || (rect ? rect.width : 0);
+      var nh = img.naturalHeight || (rect ? rect.height : 0);
+      if (nw >= 40 && nh >= 40) return true;
+      // Sometimes low-res blurred preview has small natural dims but large rendered box
+      if (rect && rect.width >= 70 && rect.height >= 50) return true;
+    }
+    return false;
+  }
+
+  // -------------------------------------------------------------------
+  // 3. SERVER STATUS & CONTACT ONLINE / TYPING STATUS
+  // -------------------------------------------------------------------
+  function getServerStatus() {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return { state: "offline", label: "Offline (No Internet)" };
+    }
+
+    var side = document.querySelector("#side");
+    if (side) {
+      var sideText = (side.innerText || "").toLowerCase();
+      if (sideText.indexOf("computer not connected") !== -1) {
+        return { state: "offline", label: "Computer Not Connected" };
+      }
+      if (sideText.indexOf("phone not connected") !== -1) {
+        return { state: "warning", label: "Phone Not Connected" };
+      }
+      if (sideText.indexOf("trying to reach phone") !== -1 || sideText.indexOf("reconnecting") !== -1) {
+        return { state: "warning", label: "Reconnecting to Server..." };
+      }
+      if (sideText.indexOf("connecting") !== -1 && !document.querySelector("#pane-side")) {
+        return { state: "warning", label: "Connecting..." };
+      }
+    }
+
+    if (isLoggedIn()) {
+      return { state: "online", label: "Server: Online" };
+    }
+    return { state: "connecting", label: "Server: Waiting for Login" };
+  }
+
+  function getActiveChatTitle() {
+    var header = document.querySelector("#main header");
+    if (!header) return "";
+
+    var titled = header.querySelector('span[dir="auto"][title], span[title]');
+    if (titled) {
+      var t = cleanText(titled.getAttribute("title"));
+      if (t && !/^(click here|online|typing|last seen|recording)/i.test(t)) {
+        return t;
+      }
+    }
+
+    var spans = header.querySelectorAll('span[dir="auto"]');
+    for (var i = 0; i < spans.length; i++) {
+      var txt = cleanText(spans[i].textContent);
+      if (txt && !/^(click here|online|typing|last seen|recording)/i.test(txt)) {
+        return txt;
+      }
+    }
+    return "";
+  }
+
+  function getActiveChatPresence(activeTitle) {
+    var result = { text: "", isOnline: false, isTyping: false };
+    var header = document.querySelector("#main header");
+    if (!header) return result;
+
+    var candidates = [];
+    var els = header.querySelectorAll('span[title], span[dir="auto"], div[title]');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      var val = cleanText(el.getAttribute("title") || el.textContent);
+      if (!val) continue;
+      if (activeTitle && val.toLowerCase() === activeTitle.toLowerCase()) continue;
+      if (/^click here for/i.test(val)) continue;
+      if (/^(search|menu|voice call|video call|profile details)/i.test(val)) continue;
+      candidates.push(val);
+    }
+
+    // Priority 1: Typing / recording
+    for (var a = 0; a < candidates.length; a++) {
+      if (/\b(typing|recording)\b/i.test(candidates[a])) {
+        result.text = candidates[a];
+        result.isOnline = true;
+        result.isTyping = true;
+        return result;
+      }
+    }
+
+    // Priority 2: Online
+    for (var b = 0; b < candidates.length; b++) {
+      if (/^online$/i.test(candidates[b]) || /\bonline\b/i.test(candidates[b])) {
+        result.text = candidates[b];
+        result.isOnline = true;
+        return result;
+      }
+    }
+
+    // Priority 3: Last seen
+    for (var c = 0; c < candidates.length; c++) {
+      if (/^last seen/i.test(candidates[c])) {
+        result.text = candidates[c];
+        return result;
+      }
+    }
+
+    // Priority 4: Group members list / subtitle
+    for (var d = 0; d < candidates.length; d++) {
+      if (candidates[d].length > 1 && candidates[d].length < 80) {
+        result.text = candidates[d];
+        return result;
+      }
+    }
+
+    return result;
+  }
+
+  // -------------------------------------------------------------------
+  // 4. CHAT LIST READER
+  // -------------------------------------------------------------------
   function getRowTopOffset(el) {
     var cur = el;
     for (var i = 0; i < 4 && cur; i++) {
@@ -174,6 +409,8 @@
         }
       }
 
+      var isTyping = /\b(typing|recording)\b/i.test(preview);
+
       var unread = 0;
       var unreadEl = row.querySelector('[aria-label*="unread" i], [data-testid="icon-unread-count"]');
       if (unreadEl) {
@@ -195,33 +432,17 @@
         title: title,
         preview: preview.substring(0, 90),
         unread: unread,
-        selected: selected
+        selected: selected,
+        isTyping: isTyping
       });
     }
 
     return chats;
   }
 
-  function getActiveChatTitle() {
-    var header = document.querySelector("#main header");
-    if (!header) return "";
-
-    var titled = header.querySelector('span[dir="auto"][title], span[title]');
-    if (titled) {
-      var t = cleanText(titled.getAttribute("title"));
-      if (t) return t;
-    }
-
-    var spans = header.querySelectorAll('span[dir="auto"]');
-    for (var i = 0; i < spans.length; i++) {
-      var txt = cleanText(spans[i].textContent);
-      if (txt && !/^(click here|online|typing|last seen|recording)/i.test(txt)) {
-        return txt;
-      }
-    }
-    return "";
-  }
-
+  // -------------------------------------------------------------------
+  // 5. MESSAGE, REACTION & MEDIA THUMBNAIL EXTRACTOR
+  // -------------------------------------------------------------------
   function parsePrePlainText(pre) {
     var res = { time: "", sender: "" };
     if (!pre) return res;
@@ -235,80 +456,127 @@
   }
 
   function detectFromMe(el) {
-    if (!el) return false;
+    // 1. Explicit WhatsApp message-out / message-in classes (on self, child, or parent)
+    if (el.classList.contains("message-out") || el.querySelector(".message-out") || (el.closest && el.closest(".message-out"))) {
+      return true;
+    }
+    if (el.classList.contains("message-in") || el.querySelector(".message-in") || (el.closest && el.closest(".message-in"))) {
+      return false;
+    }
 
-    // 1. Check message-out / message-in classes on self, child, or parent
-    if (el.classList && el.classList.contains("message-out")) return true;
-    if (el.querySelector && el.querySelector(".message-out")) return true;
-    if (el.closest && el.closest(".message-out")) return true;
-
-    // 2. Check WhatsApp data-id ("true_..." = sent by you, "false_..." = received)
-    var idEl = (el.hasAttribute && el.hasAttribute("data-id"))
+    // 2. WhatsApp data-id prefix ("true_..." = sent by me, "false_..." = received)
+    var idHolder = el.hasAttribute("data-id")
       ? el
-      : ((el.closest && el.closest("[data-id]")) || (el.querySelector && el.querySelector("[data-id]")));
-    if (idEl) {
-      var did = (idEl.getAttribute("data-id") || "").toLowerCase();
+      : (el.closest ? el.closest("[data-id]") : null) || el.querySelector("[data-id]");
+    if (idHolder) {
+      var did = idHolder.getAttribute("data-id") || "";
       if (did.indexOf("true_") === 0) return true;
       if (did.indexOf("false_") === 0) return false;
     }
 
-    // 3. Check outgoing-only icons (delivery/read checkmarks & right bubble tail)
-    if (el.querySelector && el.querySelector(
-      '[data-icon*="dblcheck"], [data-icon*="msg-check"], [data-icon*="msg-time"], [data-icon*="tail-out"], ' +
-      '[data-testid*="msg-dblcheck"], [data-testid*="msg-check"], [data-testid*="msg-time"], ' +
-      'span[aria-label="Read" i], span[aria-label="Delivered" i], span[aria-label="Sent" i], span[aria-label="Pending" i]'
-    )) {
+    // 3. Delivery checkmarks only exist on outgoing messages
+    if (el.querySelector('[data-icon="msg-dblcheck"], [data-icon="msg-check"], [data-icon="msg-time"], [data-testid="msg-dblcheck"], [data-testid="msg-check"], [aria-label*="Delivered" i], [aria-label*="Read" i], [aria-label*="Sent" i]')) {
       return true;
     }
-
-    // 4. Visual right-side alignment fallback
-    try {
-      var mainEl = document.querySelector("#main");
-      var bubbleEl = el.querySelector("[data-pre-plain-text]") || el;
-      if (mainEl && bubbleEl && mainEl.getBoundingClientRect && bubbleEl.getBoundingClientRect) {
-        var mr = mainEl.getBoundingClientRect();
-        var br = bubbleEl.getBoundingClientRect();
-        if (mr.width > 100 && br.width > 0 && br.width < mr.width * 0.85) {
-          var leftGap = br.left - mr.left;
-          var rightGap = mr.right - br.right;
-          if (leftGap > rightGap + 30) return true;
-        }
-      }
-    } catch (e) {}
 
     return false;
   }
 
-  function extractMessages(maxCount) {
+  function getStableDataId(el, fallbackIdx) {
+    var idHolder = el.hasAttribute("data-id")
+      ? el
+      : (el.closest ? el.closest("[data-id]") : null) || el.querySelector("[data-id]");
+    if (idHolder) {
+      var did = idHolder.getAttribute("data-id");
+      if (did) return did;
+    }
+    return "msg_" + fallbackIdx;
+  }
+
+  function extractReactions(el, usedEmojis) {
+    var reactions = [];
+    var seen = {};
+
+    // Check inside the message bubble AND its direct row wrapper (WhatsApp sometimes renders reactions as a sibling!)
+    var scope = (el.closest && el.closest('[role="row"]')) || el.parentElement || el;
+    var reactionBtns = scope.querySelectorAll(
+      'button[aria-label*="reaction" i], span[aria-label*="reaction" i], [data-testid*="reaction"], button[aria-label*="reacted" i]'
+    );
+
+    for (var i = 0; i < reactionBtns.length; i++) {
+      var btn = reactionBtns[i];
+      // Skip the "React" hover action button (which adds a reaction rather than displaying existing ones)
+      var aria = cleanText(btn.getAttribute("aria-label") || "");
+      if (/^(react|add reaction|react to message)$/i.test(aria)) continue;
+
+      // Look for emoji <img> tags inside the reaction pill
+      var imgs = btn.querySelectorAll("img[alt]");
+      var btnText = cleanText(btn.textContent || "");
+      var countMatch = /\b(\d+)\b/.exec(btnText);
+      var parsedCount = countMatch ? parseInt(countMatch[1], 10) : 1;
+
+      if (imgs.length > 0) {
+        for (var j = 0; j < imgs.length; j++) {
+          var em = cleanText(imgs[j].getAttribute("alt"));
+          if (!em || em.length > 8) continue;
+          if (!seen[em]) {
+            seen[em] = true;
+            reactions.push({
+              emoji: em,
+              count: imgs.length === 1 ? parsedCount : 1
+            });
+            usedEmojis[em] = imgs[j];
+          }
+        }
+      } else {
+        // Fallback: extract non-ASCII emoji characters from text or aria-label
+        var stripped = btnText.replace(/\d+/g, "").trim();
+        if (!stripped && aria) {
+          var am = /reaction[s]?\s+([^\s,]+)/i.exec(aria);
+          if (am) stripped = am[1];
+        }
+        if (stripped && stripped.length <= 8 && !/^[a-zA-Z0-9\s.,!?]+$/.test(stripped)) {
+          if (!seen[stripped]) {
+            seen[stripped] = true;
+            reactions.push({ emoji: stripped, count: parsedCount });
+            if (!usedEmojis[stripped]) usedEmojis[stripped] = null;
+          }
+        }
+      }
+    }
+
+    return reactions;
+  }
+
+  function extractMessages(maxCount, usedEmojis) {
     var limit = maxCount || 20;
     var main = document.querySelector("#main");
     if (!main) return [];
 
+    // Prefer [role="row"] containers that actually contain messages so sibling reaction bars stay grouped
     var nodes = main.querySelectorAll("div.message-in, div.message-out");
     if (!nodes || nodes.length === 0) {
-      var rawNodes = main.querySelectorAll("[data-id]");
-      var filtered = [];
-      for (var r = 0; r < rawNodes.length; r++) {
-        var rn = rawNodes[r];
-        if (rn.parentElement && rn.parentElement.closest) {
-          var anc = rn.parentElement.closest("[data-id]");
-          if (anc && main.contains(anc)) continue;
-        }
-        filtered.push(rn);
-      }
-      nodes = filtered;
+      nodes = main.querySelectorAll('[data-id^="true_"], [data-id^="false_"]');
+    }
+    if (!nodes || nodes.length === 0) {
+      nodes = main.querySelectorAll("[data-id]");
     }
 
     var collected = [];
     var startIdx = Math.max(0, nodes.length - limit);
 
+    // Rebuild active media map for visible messages
+    var nextMediaMap = {};
+
     for (var i = startIdx; i < nodes.length; i++) {
       var el = nodes[i];
       var fromMe = detectFromMe(el);
+      var dataId = getStableDataId(el, i);
 
       var copyable = el.querySelector("[data-pre-plain-text]");
       var meta = parsePrePlainText(copyable ? copyable.getAttribute("data-pre-plain-text") : "");
 
+      // Extract message text
       var textParts = [];
       var selectable = el.querySelectorAll("span.selectable-text");
       for (var j = 0; j < selectable.length; j++) {
@@ -316,30 +584,76 @@
         if (sp.closest && sp.closest('[aria-label*="Quoted" i], .quoted-mention')) {
           continue;
         }
-        var part = sp.innerText || sp.textContent || "";
+        // Preserve inline emoji alts inside text if present
+        var clone = sp.cloneNode(true);
+        var inlineEmojis = clone.querySelectorAll("img[alt]");
+        for (var eIdx = 0; eIdx < inlineEmojis.length; eIdx++) {
+          var rep = document.createTextNode(inlineEmojis[eIdx].getAttribute("alt") || "");
+          inlineEmojis[eIdx].parentNode.replaceChild(rep, inlineEmojis[eIdx]);
+        }
+        var part = clone.innerText || clone.textContent || "";
         part = part.replace(/\u200e|\u200f/g, "").trim();
         if (part) textParts.push(part);
       }
 
       var text = textParts.join("\n").trim();
 
-      if (!text) {
-        if (el.querySelector('[data-icon*="ptt"], [data-icon*="audio"], audio')) {
-          text = "[Voice message]";
-        } else if (el.querySelector('video, [data-icon*="video"]')) {
-          text = "[Video]";
-        } else if (el.querySelector('img[src^="blob:"], [data-icon*="image"]')) {
-          text = "[Photo]";
-        } else if (el.querySelector('[data-icon*="document"]')) {
-          text = "[Document]";
-        } else if (el.querySelector("img[alt]")) {
-          var alt = cleanText(el.querySelector("img[alt]").getAttribute("alt"));
-          text = alt ? alt : "[Sticker / Media]";
-        } else {
-          continue;
+      // Detect media (video / gif / photo / sticker / audio / document)
+      var mediaType = "";
+      var mediaThumb = "";
+      var mediaId = "";
+
+      var videoEl = el.querySelector("video");
+      var hasVideoIcon = Boolean(el.querySelector('[data-icon*="video"], [data-icon="media-play"], [data-icon="gif"], [aria-label*="Play video" i], [aria-label*="Play GIF" i]'));
+      var hasAudioIcon = Boolean(el.querySelector('[data-icon*="ptt"], [data-icon*="audio"], audio, [aria-label*="Voice message" i]'));
+      var hasDocIcon = Boolean(el.querySelector('[data-icon*="document"], [data-icon*="doc-"]'));
+
+      // Find best media <img> inside message (excluding quoted preview thumbnails if possible)
+      var imgs = el.querySelectorAll("img");
+      var bestImg = null;
+      var bestArea = 0;
+      for (var imgIdx = 0; imgIdx < imgs.length; imgIdx++) {
+        var candidate = imgs[imgIdx];
+        if (candidate.closest && candidate.closest('[aria-label*="Quoted" i], .quoted-mention')) continue;
+        if (!isRealMediaImg(candidate)) continue;
+        var rect = candidate.getBoundingClientRect ? candidate.getBoundingClientRect() : null;
+        var area = rect ? (rect.width * rect.height) : ((candidate.naturalWidth || 0) * (candidate.naturalHeight || 0));
+        if (area >= bestArea) {
+          bestArea = area;
+          bestImg = candidate;
         }
       }
 
+      if (videoEl || hasVideoIcon) {
+        mediaType = el.querySelector('[data-icon="gif"], [aria-label*="GIF" i]') ? "gif" : "video";
+        mediaId = dataId;
+        var vKey = mediaId + "|v|" + (bestImg ? bestImg.src.substring(0, 64) : (videoEl ? (videoEl.currentSrc || videoEl.src || "") : ""));
+        if (bestImg) {
+          mediaThumb = captureElementThumbnail(bestImg, vKey, 220);
+        } else if (videoEl) {
+          mediaThumb = captureElementThumbnail(videoEl, vKey, 220);
+        }
+        nextMediaMap[mediaId] = { el: el, type: mediaType, dataId: dataId };
+      } else if (bestImg) {
+        var isSticker = Boolean(el.querySelector('[data-testid*="sticker"], [aria-label*="sticker" i]')) ||
+          (bestImg.src && bestImg.src.indexOf("webp") !== -1);
+        mediaType = isSticker ? "sticker" : "photo";
+        mediaId = dataId;
+        var pKey = mediaId + "|p|" + bestImg.src.substring(0, 64);
+        mediaThumb = captureElementThumbnail(bestImg, pKey, 220);
+        nextMediaMap[mediaId] = { el: el, type: mediaType, dataId: dataId };
+      } else if (hasAudioIcon) {
+        mediaType = "audio";
+        if (!text) text = "[Voice message]";
+      } else if (hasDocIcon) {
+        mediaType = "document";
+        if (!text) text = "[Document]";
+      }
+
+      // Skip empty non-message dividers/spacers
+      if (!text && !mediaType) continue;
+
+      // Timestamp
       var timeStr = meta.time;
       if (!timeStr) {
         var metaSpans = el.querySelectorAll("span[dir='auto'], span");
@@ -352,39 +666,329 @@
         }
       }
 
+      var reactions = extractReactions(el, usedEmojis);
+
       collected.push({
+        id: dataId,
         fromMe: fromMe,
         sender: fromMe ? "You" : (meta.sender || ""),
         text: text.substring(0, 1200),
-        time: timeStr
+        time: timeStr,
+        mediaType: mediaType,
+        mediaId: mediaId,
+        mediaThumb: mediaThumb,
+        reactions: reactions
       });
     }
 
+    mediaNodeMap = nextMediaMap;
     return collected;
   }
 
   function pushFullState() {
+    if (isFetchingMedia) return;
+
     var loggedIn = isLoggedIn();
+    var server = getServerStatus();
     var chats = loggedIn ? extractChats() : [];
     var activeChat = loggedIn ? getActiveChatTitle() : "";
-    var messages = loggedIn ? extractMessages(20) : [];
+    var presence = loggedIn ? getActiveChatPresence(activeChat) : { text: "", isOnline: false, isTyping: false };
+
+    var usedEmojis = {};
+    var messages = loggedIn ? extractMessages(20, usedEmojis) : [];
+
+    // Render any reaction emojis into tiny full-color PNG icons for Windows 7
+    var emojiIcons = {};
+    var emojiKeys = Object.keys(usedEmojis);
+    for (var i = 0; i < emojiKeys.length; i++) {
+      var em = emojiKeys[i];
+      var b64 = renderEmojiToPngBase64(em, usedEmojis[em]);
+      if (b64) emojiIcons[em] = b64;
+    }
 
     postToContent({
       type: "STATE_SNAPSHOT",
       loggedIn: loggedIn,
+      serverState: server.state,
+      serverLabel: server.label,
       activeChat: activeChat,
+      activeChatStatus: presence.text,
+      activeChatOnline: presence.isOnline,
+      activeChatTyping: presence.isTyping,
       chats: chats,
-      messages: messages
+      messages: messages,
+      emojiIcons: emojiIcons
     });
   }
 
   // -------------------------------------------------------------------
-  // 3. SELECT A CHAT & SEND A SINGLE CLEAN REPLY
+  // 6. FULL-RES PHOTO & VIDEO FETCHER (Streams 512 KB chunks to Win7)
   // -------------------------------------------------------------------
-  function simulateRowClick(el) {
+  function arrayBufferToBase64(buffer) {
+    var bytes = new Uint8Array(buffer);
+    var chunkSize = 0x8000;
+    var parts = [];
+    for (var i = 0; i < bytes.length; i += chunkSize) {
+      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
+    }
+    return btoa(parts.join(""));
+  }
+
+  function streamBase64ToHost(requestId, mediaType, mime, base64Data) {
+    // 512 KB base64 chunks (~384 KB binary per chunk) keeps Native Messaging silky smooth
+    var chunkSize = 512 * 1024;
+    var total = Math.max(1, Math.ceil(base64Data.length / chunkSize));
+
+    for (var idx = 0; idx < total; idx++) {
+      var slice = base64Data.slice(idx * chunkSize, (idx + 1) * chunkSize);
+      postToContent({
+        type: "MEDIA_CHUNK",
+        requestId: requestId,
+        mediaType: mediaType,
+        mime: mime,
+        index: idx,
+        total: total,
+        data: slice
+      });
+    }
+  }
+
+  function closeWhatsAppMediaLightbox() {
+    var closeSelectors = [
+      'div[role="button"][aria-label="Close"]',
+      'button[aria-label="Close"]',
+      '[data-testid="media-viewer-close"]',
+      '[data-icon="x-viewer"]',
+      '[data-icon="x"]'
+    ];
+    for (var i = 0; i < closeSelectors.length; i++) {
+      var btn = document.querySelector(closeSelectors[i]);
+      if (btn && !btn.closest("#main") && !btn.closest("#side")) {
+        simulateClick(btn);
+        return;
+      }
+    }
+    try {
+      document.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        keyCode: 27,
+        which: 27,
+        bubbles: true,
+        cancelable: true
+      }));
+    } catch (e) {}
+  }
+
+  function findLightboxMedia(mediaType) {
+    // Search elements outside #main and #side (WhatsApp renders its media lightbox as a top-level overlay)
+    if (mediaType === "video" || mediaType === "gif") {
+      var vids = document.querySelectorAll("video");
+      for (var i = 0; i < vids.length; i++) {
+        var v = vids[i];
+        var src = v.currentSrc || v.src || "";
+        if (!src) {
+          var sEl = v.querySelector("source[src]");
+          if (sEl) src = sEl.src || "";
+        }
+        if (src && (src.indexOf("blob:") === 0 || src.indexOf("http") === 0)) {
+          // Mute & pause immediately so hidden r3dfox never plays double audio
+          try {
+            v.muted = true;
+            v.pause();
+          } catch (e) {}
+          return { el: v, src: src };
+        }
+      }
+      return null;
+    }
+
+    // Photo: find largest blob: image in the lightbox overlay
+    var imgs = document.querySelectorAll('img[src^="blob:"]');
+    var best = null;
+    var bestScore = 0;
+    for (var j = 0; j < imgs.length; j++) {
+      var img = imgs[j];
+      if (img.closest && (img.closest("#side") || img.closest("#pane-side"))) continue;
+      if (!img.complete || img.naturalWidth < 120) continue;
+      var inOverlay = !(img.closest && img.closest("#main"));
+      var score = (img.naturalWidth * img.naturalHeight) + (inOverlay ? 50000000 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = { el: img, src: img.src, inOverlay: inOverlay };
+      }
+    }
+    return best;
+  }
+
+  function fetchUrlAndStream(requestId, mediaType, srcUrl, closeOverlayAfter) {
+    postToContent({
+      type: "MEDIA_STATUS",
+      requestId: requestId,
+      status: "Downloading media from WhatsApp..."
+    });
+
+    fetch(srcUrl)
+      .then(function (resp) { return resp.blob(); })
+      .then(function (blob) {
+        var mime = blob.type || (mediaType === "video" || mediaType === "gif" ? "video/mp4" : "image/jpeg");
+        // Guard against huge 60MB+ videos freezing a browser tab
+        if (blob.size > 40 * 1024 * 1024) {
+          throw new Error("Video is larger than 40 MB. Click 'r3dfox' to watch it directly.");
+        }
+        return blob.arrayBuffer().then(function (buf) {
+          return { buf: buf, mime: mime };
+        });
+      })
+      .then(function (res) {
+        var b64 = arrayBufferToBase64(res.buf);
+        if (closeOverlayAfter) {
+          setTimeout(closeWhatsAppMediaLightbox, 120);
+        }
+        streamBase64ToHost(requestId, mediaType, res.mime, b64);
+        isFetchingMedia = false;
+      })
+      .catch(function (err) {
+        if (closeOverlayAfter) {
+          setTimeout(closeWhatsAppMediaLightbox, 120);
+        }
+        isFetchingMedia = false;
+        postToContent({
+          type: "MEDIA_ERROR",
+          requestId: requestId,
+          error: (err && err.message) ? err.message : "Could not read media from WhatsApp."
+        });
+      });
+  }
+
+  function handleRequestMedia(requestId, mediaId, mediaType) {
+    var entry = mediaNodeMap[mediaId];
+    var msgEl = entry ? entry.el : null;
+
+    if (!msgEl || !document.contains(msgEl)) {
+      // Fallback: look up by data-id directly in DOM
+      var allId = document.querySelectorAll("[data-id]");
+      for (var i = 0; i < allId.length; i++) {
+        if (allId[i].getAttribute("data-id") === mediaId) {
+          msgEl = allId[i];
+          break;
+        }
+      }
+    }
+
+    if (!msgEl) {
+      postToContent({
+        type: "MEDIA_ERROR",
+        requestId: requestId,
+        error: "Message is no longer loaded in WhatsApp. Click Sync and try again."
+      });
+      return;
+    }
+
+    isFetchingMedia = true;
+    postToContent({
+      type: "MEDIA_STATUS",
+      requestId: requestId,
+      status: mediaType === "video" || mediaType === "gif"
+        ? "Decrypting video in WhatsApp..."
+        : "Loading full-resolution photo..."
+    });
+
+    // Quick path 1: Video already has a loaded blob: URL inside the bubble (e.g. GIFs)
+    if (mediaType === "video" || mediaType === "gif") {
+      var inlineVid = msgEl.querySelector("video");
+      if (inlineVid) {
+        var vSrc = inlineVid.currentSrc || inlineVid.src || "";
+        if (!vSrc) {
+          var sEl = inlineVid.querySelector("source[src]");
+          if (sEl) vSrc = sEl.src || "";
+        }
+        if (vSrc && vSrc.indexOf("blob:") === 0) {
+          fetchUrlAndStream(requestId, mediaType, vSrc, false);
+          return;
+        }
+      }
+    }
+
+    // Quick path 2: Photo or sticker already has a crisp blob: image inside the bubble
+    if (mediaType === "sticker") {
+      var stImg = msgEl.querySelector('img[src^="blob:"], img[src^="data:image/"]');
+      if (stImg && stImg.src) {
+        fetchUrlAndStream(requestId, "photo", stImg.src, false);
+        return;
+      }
+    }
+
+    // Click the media thumbnail / play button inside WhatsApp Web to trigger E2E decryption
+    var clickTarget = null;
+    if (mediaType === "video" || mediaType === "gif") {
+      clickTarget =
+        msgEl.querySelector('[data-icon="media-play"], [aria-label*="Play" i], [data-testid*="media-play"], [data-icon*="download"]') ||
+        msgEl.querySelector('img[src^="blob:"], img[src^="data:image/"]') ||
+        msgEl;
+    } else {
+      clickTarget =
+        msgEl.querySelector('img[src^="blob:"], img[src^="data:image/"]') ||
+        msgEl;
+    }
+
+    if (clickTarget && clickTarget.closest && clickTarget.closest('div[role="button"], button')) {
+      simulateClick(clickTarget.closest('div[role="button"], button'));
+    }
+    simulateClick(clickTarget);
+
+    // Poll for decrypted media blob in lightbox (up to 16s for videos, 6s for photos)
+    var maxAttempts = (mediaType === "video" || mediaType === "gif") ? 64 : 24;
+    var attempts = 0;
+
+    var timer = setInterval(function () {
+      attempts++;
+
+      var found = findLightboxMedia(mediaType);
+      if (found && found.src) {
+        // For photos, prefer waiting briefly if we haven't seen an overlay image yet
+        if (mediaType === "photo" && !found.inOverlay && attempts < 10) {
+          return;
+        }
+        clearInterval(timer);
+        fetchUrlAndStream(requestId, mediaType, found.src, true);
+        return;
+      }
+
+      if (attempts >= maxAttempts) {
+        clearInterval(timer);
+        closeWhatsAppMediaLightbox();
+
+        // Photo fallback: grab whatever image exists inside the message bubble
+        if (mediaType === "photo") {
+          var fallbackImg = msgEl.querySelector('img[src^="blob:"], img[src^="data:image/"]');
+          if (fallbackImg && fallbackImg.src) {
+            fetchUrlAndStream(requestId, "photo", fallbackImg.src, false);
+            return;
+          }
+        }
+
+        isFetchingMedia = false;
+        postToContent({
+          type: "MEDIA_ERROR",
+          requestId: requestId,
+          error: mediaType === "video" || mediaType === "gif"
+            ? "Could not load video yet. If it hasn't downloaded in WhatsApp, click 'r3dfox' once to download it."
+            : "Could not load full-resolution photo."
+        });
+      }
+    }, 250);
+  }
+
+  // -------------------------------------------------------------------
+  // 7. SELECT CHAT & SEND REPLY
+  // -------------------------------------------------------------------
+  function simulateClick(el) {
     if (!el) return;
     var opts = { bubbles: true, cancelable: true, view: window, button: 0 };
+    try { el.dispatchEvent(new PointerEvent("pointerdown", opts)); } catch (e) {}
     try { el.dispatchEvent(new MouseEvent("mousedown", opts)); } catch (e) {}
+    try { el.dispatchEvent(new PointerEvent("pointerup", opts)); } catch (e) {}
     try { el.dispatchEvent(new MouseEvent("mouseup", opts)); } catch (e) {}
     try { el.dispatchEvent(new MouseEvent("click", opts)); } catch (e) {}
   }
@@ -422,11 +1026,12 @@
       return false;
     }
 
-    var clickTarget = matchRow.querySelector("span[title]") || matchRow;
-    simulateRowClick(clickTarget);
+    var clickTarget = matchRow.querySelector('span[title]') || matchRow;
+    simulateClick(clickTarget);
+    simulateClick(matchRow);
 
-    setTimeout(pushFullState, 300);
-    setTimeout(pushFullState, 750);
+    setTimeout(pushFullState, 350);
+    setTimeout(pushFullState, 900);
     return true;
   }
 
@@ -459,8 +1064,9 @@
     return null;
   }
 
-  function focusComposerEnd(box) {
+  function insertTextIntoComposer(box, text) {
     box.focus();
+
     try {
       var range = document.createRange();
       range.selectNodeContents(box);
@@ -471,21 +1077,7 @@
         sel.addRange(range);
       }
     } catch (e) {}
-  }
 
-  // Tries ONE insertion method at a time and waits for Lexical to update
-  // so the text is NEVER inserted multiple times.
-  function insertTextAsync(box, text, doneCallback) {
-    focusComposerEnd(box);
-
-    if (cleanText(box.textContent).length > 0) {
-      try {
-        document.execCommand("selectAll", false, null);
-        document.execCommand("delete", false, null);
-      } catch (e) {}
-    }
-
-    // Method 1: Synthetic Paste (cleanest for WhatsApp Lexical editor)
     try {
       var dt = new DataTransfer();
       dt.setData("text/plain", text);
@@ -497,60 +1089,43 @@
       box.dispatchEvent(pasteEvt);
     } catch (e) {}
 
-    setTimeout(function () {
-      if (cleanText(box.textContent).length > 0) {
-        doneCallback(true);
-        return;
-      }
+    if (cleanText(box.textContent).length > 0) return true;
 
-      // Method 2: Only runs if Method 1 left the box completely empty
-      focusComposerEnd(box);
-      try {
-        document.execCommand("insertText", false, text);
-      } catch (e) {}
+    try {
+      document.execCommand("insertText", false, text);
+      box.dispatchEvent(new InputEvent("input", {
+        bubbles: true,
+        inputType: "insertText",
+        data: text
+      }));
+    } catch (e) {}
 
-      setTimeout(function () {
-        if (cleanText(box.textContent).length > 0) {
-          doneCallback(true);
-          return;
-        }
+    if (cleanText(box.textContent).length > 0) return true;
 
-        // Method 3: Last-resort fallback only if still empty
-        focusComposerEnd(box);
-        try {
-          box.dispatchEvent(new InputEvent("beforeinput", {
-            bubbles: true,
-            cancelable: true,
-            inputType: "insertText",
-            data: text
-          }));
-        } catch (e) {}
+    try {
+      box.dispatchEvent(new InputEvent("beforeinput", {
+        bubbles: true,
+        cancelable: true,
+        inputType: "insertText",
+        data: text
+      }));
+      box.dispatchEvent(new InputEvent("input", {
+        bubbles: true,
+        inputType: "insertText",
+        data: text
+      }));
+    } catch (e) {}
 
-        setTimeout(function () {
-          doneCallback(cleanText(box.textContent).length > 0);
-        }, 120);
-      }, 140);
-    }, 140);
+    return cleanText(box.textContent).length > 0;
   }
 
   function sendTextToActiveChat(text, targetChat) {
     var msgText = String(text || "").trim();
     if (!msgText) return;
 
-    // Prevent accidental double-sending while a send is already running
-    if (isSendingMessage) return;
-    isSendingMessage = true;
-
-    var releaseLock = function () {
-      setTimeout(function () {
-        isSendingMessage = false;
-      }, 500);
-    };
-
     var doSend = function () {
       var box = findComposerBox();
       if (!box) {
-        releaseLock();
         postToContent({
           type: "SEND_RESULT",
           ok: false,
@@ -559,20 +1134,12 @@
         return;
       }
 
-      insertTextAsync(box, msgText, function (inserted) {
-        if (!inserted) {
-          releaseLock();
-          postToContent({
-            type: "SEND_RESULT",
-            ok: false,
-            error: "Could not type into WhatsApp box. Click Sync and try again."
-          });
-          return;
-        }
+      var inserted = insertTextIntoComposer(box, msgText);
 
+      setTimeout(function () {
         var sendBtn = findSendButton();
-        if (sendBtn && typeof sendBtn.click === "function") {
-          sendBtn.click();
+        if (sendBtn) {
+          simulateClick(sendBtn);
         } else {
           var enterOpts = {
             key: "Enter",
@@ -583,37 +1150,38 @@
             cancelable: true
           };
           box.dispatchEvent(new KeyboardEvent("keydown", enterOpts));
+          box.dispatchEvent(new KeyboardEvent("keypress", enterOpts));
+          box.dispatchEvent(new KeyboardEvent("keyup", enterOpts));
         }
 
         postToContent({
           type: "SEND_RESULT",
-          ok: true
+          ok: inserted
         });
 
-        releaseLock();
-        setTimeout(pushFullState, 400);
-        setTimeout(pushFullState, 1000);
-      });
+        setTimeout(pushFullState, 350);
+        setTimeout(pushFullState, 900);
+      }, 140);
     };
 
     var currentTitle = getActiveChatTitle();
     if (targetChat && cleanText(targetChat).toLowerCase() !== cleanText(currentTitle).toLowerCase()) {
       selectChatByTitle(targetChat);
-      setTimeout(doSend, 450);
+      setTimeout(doSend, 420);
     } else {
       doSend();
     }
   }
 
   // -------------------------------------------------------------------
-  // 4. LIVE MUTATION OBSERVER (Keeps Mini Messenger synced in real time)
+  // 8. LIVE MUTATION OBSERVER & COMMAND LISTENER
   // -------------------------------------------------------------------
   var syncTimer = null;
   function scheduleSync(delayMs) {
-    if (syncTimer) return;
+    if (syncTimer || isFetchingMedia) return;
     syncTimer = setTimeout(function () {
       syncTimer = null;
-      if (isLoggedIn()) {
+      if (isLoggedIn() && !isFetchingMedia) {
         pushFullState();
       }
     }, delayMs || 700);
@@ -635,9 +1203,9 @@
 
   setInterval(attachObserverIfReady, 2000);
 
-  // -------------------------------------------------------------------
-  // 5. COMMAND LISTENER FROM content.js
-  // -------------------------------------------------------------------
+  window.addEventListener("online", function () { scheduleSync(300); });
+  window.addEventListener("offline", function () { pushFullState(); });
+
   window.addEventListener("message", function (event) {
     if (event.source !== window) return;
     var data = event.data;
@@ -653,6 +1221,8 @@
       selectChatByTitle(data.title || "");
     } else if (data.type === "SEND_MESSAGE") {
       sendTextToActiveChat(data.text || "", data.chatTitle || "");
+    } else if (data.type === "REQUEST_MEDIA") {
+      handleRequestMedia(data.requestId || "", data.mediaId || "", data.mediaType || "photo");
     }
   });
 })();
