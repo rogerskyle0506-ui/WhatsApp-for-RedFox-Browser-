@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "WhatsApp Tray for r3dfox",
-  "version": "1.0.0",
-  "description": "Keeps WhatsApp Web running in the Windows 7 system tray and displays clean corner toast notifications when messages arrive.",
+  "version": "2.0.0",
+  "description": "MSN/Facebook Messenger-style Windows 7 tray chat window, corner toast notifications, and quick reply for WhatsApp Web on r3dfox.",
   "icons": {
     "48": "icons/icon-48.png",
     "96": "icons/icon-96.png"
