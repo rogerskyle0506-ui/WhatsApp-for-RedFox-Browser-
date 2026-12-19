@@ -1,0 +1,1468 @@
+```html
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WhatsApp Mini Messenger for r3dfox (Windows 7) — v3.1.0 Release</title>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            wa: {
+              bg: '#0b141a',
+              panel: '#111b21',
+              elevated: '#202c33',
+              hover: '#2a3942',
+              border: '#26343d',
+              green: '#25d366',
+              greenDark: '#005c4b',
+              blue: '#53bdeb',
+              text: '#e9edef',
+              muted: '#8696a0',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0b141a;
+      color: #e9edef;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Subtle dark scrollbar for simulator & page */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b141a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2a3942;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3b4f5c;
+    }
+
+    /* Custom range slider for Video Player */
+    input[type="range"].wa-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #2a3942;
+      height: 5px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"].wa-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #25d366;
+      cursor: pointer;
+      border: 2px solid #0b141a;
+    }
+
+    /* Toast entrance animation */
+    @keyframes slideInToast {
+      from {
+        opacity: 0;
+        transform: translateY(16px) scale(0.97);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .toast-enter {
+      animation: slideInToast 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-wa-green selection:text-wa-bg">
+
+  <!-- ==================== 1. TOP NAVIGATION BAR ==================== -->
+  <header class="sticky top-0 z-40 bg-wa-bg/90 backdrop-blur-md border-b border-wa-border">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Brand -->
+      <a href="#" class="flex items-center gap-3 group shrink-0">
+        <div class="w-9 h-9 rounded-full bg-wa-green flex items-center justify-center shadow-lg shadow-wa-green/20 group-hover:scale-105 transition-transform">
+          <span class="text-wa-bg font-extrabold text-lg leading-none">W</span>
+        </div>
+        <div class="leading-tight">
+          <div class="font-bold text-sm sm:text-base text-wa-text tracking-tight">WhatsApp Mini Messenger</div>
+          <div class="text-[11px] text-wa-muted font-medium">Windows 7 · r3dfox Edition</div>
+        </div>
+      </a>
+
+      <!-- Quick-Jump Links -->
+      <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-wa-muted">
+        <a href="#features" class="hover:text-wa-green transition-colors">Features</a>
+        <a href="#how-it-works" class="hover:text-wa-green transition-colors">How It Works</a>
+        <a href="#screenshots" class="hover:text-wa-green transition-colors">Screenshots</a>
+        <a href="#releases" class="hover:text-wa-green transition-colors">Releases</a>
+        <a href="#install" class="hover:text-wa-green transition-colors">Install</a>
+      </nav>
+
+      <!-- Connect GitHub Repo Pill -->
+      <button id="btnConnectRepo" class="flex items-center gap-2 px-3.5 py-2 rounded-full bg-wa-elevated hover:bg-wa-hover border border-wa-border text-xs font-semibold text-wa-text transition-colors shrink-0">
+        <span id="repoStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="repoPillLabel" class="max-w-[140px] sm:max-w-[200px] truncate">Connect GitHub Repo</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ==================== 2. HERO + 3. MINI MESSENGER SIMULATOR ==================== -->
+    <section class="relative overflow-hidden border-b border-wa-border">
+      <!-- Subtle radial glow -->
+      <div class="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-wa-green/10 blur-3xl"></div>
+      <div class="pointer-events-none absolute top-1/2 -right-24 w-96 h-96 rounded-full bg-wa-blue/10 blur-3xl"></div>
+
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+
+          <!-- Left Column: Hero Info & Downloads -->
+          <div class="lg:col-span-6 space-y-6">
+            <!-- Badges -->
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="heroVersionBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-wa-green/15 border border-wa-green/40 text-wa-green text-xs font-bold">
+                <span class="w-1.5 h-1.5 rounded-full bg-wa-green animate-pulse"></span>
+                Latest: v3.1.0
+              </span>
+              <span class="inline-flex items-center px-3 py-1 rounded-full bg-wa-elevated border border-wa-border text-wa-text text-xs font-medium">
+                Windows 7 + r3dfox
+              </span>
+              <span class="inline-flex items-center px-3 py-1 rounded-full bg-wa-blue/10 border border-wa-blue/30 text-wa-blue text-xs font-medium">
+                Zero Ads · Zero Tracking
+              </span>
+            </div>
+
+            <!-- Headline -->
+            <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white leading-tight">
+              WhatsApp on <span class="text-wa-green">Windows 7</span>, right above your system tray.
+            </h1>
+
+            <p class="text-wa-muted text-base sm:text-lg leading-relaxed max-w-xl">
+              An MSN/Facebook Messenger-style native tray chat window for r3dfox. Read your last 20 messages, view full-res photos &amp; videos, see full-color reactions and blue read receipts, and reply instantly—without ever reopening your browser.
+            </p>
+
+            <!-- Primary CTA Buttons -->
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <a id="btnDownloadExe" href="#releases" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-wa-green hover:bg-[#20bd5a] text-wa-bg font-bold text-sm shadow-lg shadow-wa-green/20 transition-all">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
+                Download Windows 7 Setup (.exe)
+              </a>
+              <a id="btnDownloadXpi" href="#releases" class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-wa-elevated hover:bg-wa-hover border border-wa-border text-wa-text font-semibold text-sm transition-colors">
+                r3dfox Add-on (.xpi)
+              </a>
+              <a id="btnSourceGithub" href="#releases" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-transparent hover:bg-wa-elevated border border-wa-border text-wa-muted hover:text-white font-semibold text-sm transition-colors">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+                Source on GitHub
+              </a>
+            </div>
+
+            <!-- 4 Live Stat Cards -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+              <div class="rounded-xl bg-wa-panel border border-wa-border p-3.5">
+                <div class="text-[11px] uppercase tracking-wider text-wa-muted font-semibold">Latest Version</div>
+                <div id="statVersion" class="text-lg font-bold text-wa-green mt-1">v3.1.0</div>
+              </div>
+              <div class="rounded-xl bg-wa-panel border border-wa-border p-3.5">
+                <div class="text-[11px] uppercase tracking-wider text-wa-muted font-semibold">Installer Size</div>
+                <div id="statSize" class="text-lg font-bold text-white mt-1">164 KB</div>
+              </div>
+              <div class="rounded-xl bg-wa-panel border border-wa-border p-3.5">
+                <div class="text-[11px] uppercase tracking-wider text-wa-muted font-semibold">Total Downloads</div>
+                <div id="statDownloads" class="text-lg font-bold text-wa-blue mt-1">1,420+</div>
+              </div>
+              <div class="rounded-xl bg-wa-panel border border-wa-border p-3.5">
+                <div class="text-[11px] uppercase tracking-wider text-wa-muted font-semibold">Last Updated</div>
+                <div id="statUpdated" class="text-lg font-bold text-white mt-1">Dec 2026</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: WORKING INTERACTIVE MINI MESSENGER SIMULATOR -->
+          <div class="lg:col-span-6">
+            <div class="flex items-center justify-between mb-2 px-1">
+              <span class="text-xs font-semibold text-wa-muted uppercase tracking-wider">Interactive Windows 7 Tray Simulator</span>
+              <span class="text-xs text-wa-green font-medium">Try clicking chats, media, or sending a reply</span>
+            </div>
+
+            <!-- Simulator Window Frame -->
+            <div id="simWindow" class="rounded-xl overflow-hidden border border-[#30424d] bg-wa-bg shadow-2xl shadow-black/70 transition-all">
+              <!-- Title Bar -->
+              <div class="bg-wa-elevated px-3 py-2 flex items-center justify-between gap-2 border-b border-wa-border select-none">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-wa-green shrink-0 shadow shadow-wa-green/50"></span>
+                  <div class="leading-tight truncate">
+                    <div class="text-xs font-bold text-white truncate">WhatsApp Mini Messenger</div>
+                    <div id="simServerStatus" class="text-[10px] text-wa-green font-medium">Server: Online</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button id="simBtnToast" title="Trigger Windows 7 Corner Toast" class="px-2 py-1 rounded bg-[#2e3e48] hover:bg-[#3a4e5a] text-[11px] font-bold text-wa-green transition-colors">Toast</button>
+                  <button id="simBtnSync" title="Sync with WhatsApp Web" class="px-2 py-1 rounded bg-[#2e3e48] hover:bg-[#3a4e5a] text-[11px] font-bold text-wa-text transition-colors">Sync</button>
+                  <button id="simBtnR3dfox" title="Show Full r3dfox Window" class="px-2 py-1 rounded bg-[#2e3e48] hover:bg-[#3a4e5a] text-[11px] font-bold text-wa-text transition-colors">r3dfox</button>
+                  <button id="simBtnMin" title="Hide to Tray" class="px-2.5 py-1 rounded bg-[#2e3e48] hover:bg-[#3a4e5a] text-[11px] font-bold text-wa-text transition-colors">_</button>
+                </div>
+              </div>
+
+              <!-- Minimized Tray Notice (Hidden by default) -->
+              <div id="simMinimizedBar" class="hidden p-8 text-center bg-wa-panel space-y-3">
+                <div class="w-12 h-12 mx-auto rounded-full bg-wa-green/15 border border-wa-green/40 flex items-center justify-center text-wa-green font-extrabold text-xl">W</div>
+                <div class="text-sm font-semibold text-white">Mini Messenger tucked into the Windows 7 System Tray</div>
+                <p class="text-xs text-wa-muted">Background r3dfox is still listening for incoming messages and toast alerts.</p>
+                <button id="simBtnRestore" class="px-4 py-2 rounded-lg bg-wa-green text-wa-bg font-bold text-xs hover:bg-[#20bd5a] transition-colors">Click Green Tray Icon to Reopen</button>
+              </div>
+
+              <!-- Main Split Body -->
+              <div id="simBody" class="grid grid-cols-12 h-[420px]">
+                <!-- Left RECENT CHATS Sidebar -->
+                <div class="col-span-4 sm:col-span-4 bg-wa-panel border-r border-wa-border flex flex-col overflow-hidden">
+                  <div class="px-2.5 py-2 bg-[#182229] border-b border-wa-border">
+                    <span class="text-[10px] font-bold tracking-wider text-wa-green uppercase">RECENT CHATS</span>
+                  </div>
+                  <div id="simChatList" class="flex-1 overflow-y-auto divide-y divide-[#1e2a31]">
+                    <!-- Populated by JS -->
+                  </div>
+                </div>
+
+                <!-- Right Conversation Pane -->
+                <div class="col-span-8 sm:col-span-8 flex flex-col bg-wa-bg overflow-hidden">
+                  <!-- Active Chat Header -->
+                  <div class="px-3 py-2 bg-[#182229] border-b border-wa-border flex items-center justify-between">
+                    <div class="min-w-0">
+                      <div id="simActiveName" class="text-sm font-bold text-white truncate">Jermaine Brown</div>
+                      <div class="flex items-center gap-1.5 text-[11px]">
+                        <span id="simContactDot" class="w-2 h-2 rounded-full bg-wa-green"></span>
+                        <span id="simActiveStatus" class="text-wa-green font-medium truncate">typing...</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Scrollable Messages -->
+                  <div id="simMessages" class="flex-1 overflow-y-auto p-3 space-y-3">
+                    <!-- Populated by JS -->
+                  </div>
+
+                  <!-- Reply Composer -->
+                  <form id="simReplyForm" class="p-2 bg-wa-elevated border-t border-wa-border flex items-center gap-2">
+                    <input id="simReplyInput" type="text" autocomplete="off" placeholder="Type a reply and press Enter..." class="flex-1 min-w-0 bg-wa-hover text-white placeholder-wa-muted text-xs px-3 py-2 rounded-lg border border-[#364954] focus:outline-none focus:border-wa-green" />
+                    <button type="submit" class="px-3.5 py-2 rounded-lg bg-wa-green hover:bg-[#20bd5a] text-wa-bg font-bold text-xs shrink-0 transition-colors">Send</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. FILTERABLE FEATURE BREAKDOWN ==================== -->
+    <section id="features" class="py-16 border-b border-wa-border">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-wa-green">What's Inside v3.1.0</span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-1">Built Specifically for Windows 7 &amp; r3dfox</h2>
+          </div>
+          <!-- Category Filter Pills -->
+          <div id="featureFilters" class="flex flex-wrap gap-2">
+            <button data-cat="all" class="filter-pill active px-3.5 py-1.5 rounded-full text-xs font-semibold bg-wa-green text-wa-bg transition-colors">All Features</button>
+            <button data-cat="messenger" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-wa-elevated text-wa-muted hover:text-white border border-wa-border transition-colors">Mini Messenger</button>
+            <button data-cat="media" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-wa-elevated text-wa-muted hover:text-white border border-wa-border transition-colors">Photos &amp; Video Player</button>
+            <button data-cat="tray" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-wa-elevated text-wa-muted hover:text-white border border-wa-border transition-colors">Tray &amp; Toasts</button>
+            <button data-cat="tech" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-wa-elevated text-wa-muted hover:text-white border border-wa-border transition-colors">Windows 7 Tech</button>
+          </div>
+        </div>
+
+        <div id="featureGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. INTERACTIVE "HOW IT WORKS" ARCHITECTURE EXPLORER ==================== -->
+    <section id="how-it-works" class="py-16 bg-wa-panel/40 border-b border-wa-border">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="mb-8">
+          <span class="text-xs font-bold uppercase tracking-wider text-wa-blue">Under the Hood</span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-1">How It Works — Architecture Explorer</h2>
+          <p class="text-wa-muted text-sm mt-2 max-w-2xl">Click any stage in the pipeline to inspect the exact source file, Native Messaging protocol, and Windows 7 APIs powering the app.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Left Pipeline Steps -->
+          <div id="archSteps" class="lg:col-span-5 space-y-2.5">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Right Inspector Panel -->
+          <div class="lg:col-span-7 rounded-2xl bg-wa-panel border border-wa-border p-6 shadow-xl">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-wa-border">
+              <div>
+                <span id="archStepNum" class="text-xs font-bold uppercase tracking-wider text-wa-green">Step 1 of 5</span>
+                <h3 id="archTitle" class="text-xl font-bold text-white mt-0.5">Hidden r3dfox Session</h3>
+              </div>
+              <code id="archFile" class="px-3 py-1 rounded-lg bg-wa-bg border border-wa-border text-xs font-mono text-wa-blue">https://web.whatsapp.com</code>
+            </div>
+
+            <p id="archDesc" class="text-sm text-wa-text leading-relaxed mt-4"></p>
+
+            <div class="mt-5">
+              <div class="text-xs font-bold uppercase tracking-wider text-wa-muted mb-2.5">Key Responsibilities</div>
+              <ul id="archBullets" class="space-y-2 text-sm text-wa-muted"></ul>
+            </div>
+
+            <div class="mt-6 pt-4 border-t border-wa-border flex items-center justify-between text-xs text-wa-muted">
+              <span id="archProtocol" class="font-mono text-wa-green"></span>
+              <span class="px-2.5 py-1 rounded-md bg-wa-elevated text-wa-text font-medium">Zero External Servers</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. SCREENSHOTS SHOWCASE GALLERY ==================== -->
+    <section id="screenshots" class="py-16 border-b border-wa-border">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-8">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-wa-green">Visual Tour</span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-1">Screenshots Showcase</h2>
+            <p id="screenshotsSubtitle" class="text-wa-muted text-sm mt-1">Click any preview to zoom. Upload PNG/JPG files to <code class="text-wa-blue">docs/screenshots/</code> in your repo to auto-load real captures.</p>
+          </div>
+        </div>
+
+        <div id="screenshotsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <!-- Populated by JS (GitHub API or crisp SVG fallback cards) -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 7. LIVE GITHUB RELEASES & MANIFEST INSPECTOR ==================== -->
+    <section id="releases" class="py-16 bg-wa-panel/40 border-b border-wa-border">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="mb-8">
+          <span class="text-xs font-bold uppercase tracking-wider text-wa-blue">Live Repository Data</span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-1">Releases &amp; Manifest Inspector</h2>
+        </div>
+
+        <!-- Manifest Inspector Card -->
+        <div class="rounded-2xl bg-wa-panel border border-wa-border p-5 mb-8">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-wa-green"></span>
+              <h3 class="font-bold text-white text-sm">extension/manifest.json Inspector</h3>
+            </div>
+            <span id="manifestSourceBadge" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-wa-elevated text-wa-muted border border-wa-border">Built-in v3.1.0 Spec</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
+            <div class="rounded-xl bg-wa-bg border border-wa-border p-3">
+              <div class="text-wa-muted">Add-on ID</div>
+              <div id="mfId" class="font-mono text-wa-blue font-semibold mt-1 truncate">whatsapp-tray@r3dfox.local</div>
+            </div>
+            <div class="rounded-xl bg-wa-bg border border-wa-border p-3">
+              <div class="text-wa-muted">Version</div>
+              <div id="mfVersion" class="font-mono text-wa-green font-semibold mt-1">3.1.0</div>
+            </div>
+            <div class="rounded-xl bg-wa-bg border border-wa-border p-3">
+              <div class="text-wa-muted">Manifest</div>
+              <div id="mfMv" class="font-mono text-white font-semibold mt-1">v2 (Persistent)</div>
+            </div>
+            <div class="rounded-xl bg-wa-bg border border-wa-border p-3">
+              <div class="text-wa-muted">Min Gecko</div>
+              <div id="mfGecko" class="font-mono text-white font-semibold mt-1">91.0+ (r3dfox)</div>
+            </div>
+            <div class="rounded-xl bg-wa-bg border border-wa-border p-3 col-span-2 sm:col-span-1">
+              <div class="text-wa-muted">Permissions</div>
+              <div id="mfPerms" class="font-mono text-wa-text font-semibold mt-1 truncate">nativeMessaging, tabs, storage</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Releases List -->
+        <div id="releasesList" class="space-y-4">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 8. QUICK INSTALL & FAQ ACCORDION ==================== -->
+    <section id="install" class="py-16">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-8">
+          <span class="text-xs font-bold uppercase tracking-wider text-wa-green">Get Started in 60 Seconds</span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-1">Quick Install &amp; FAQ</h2>
+        </div>
+
+        <div id="faqAccordion" class="space-y-3">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-wa-border bg-wa-panel py-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-wa-muted">
+      <div class="flex items-center gap-2">
+        <span class="w-5 h-5 rounded-full bg-wa-green text-wa-bg font-extrabold flex items-center justify-center text-[11px]">W</span>
+        <span>WhatsApp Mini Messenger for r3dfox (Windows 7) · Open Source</span>
+      </div>
+      <div>Not affiliated with Meta or WhatsApp LLC. Runs 100% locally via official WhatsApp Web.</div>
+    </div>
+  </footer>
+
+  <!-- ==================== MODALS & TOAST CONTAINER ==================== -->
+
+  <!-- Connect GitHub Repo Modal -->
+  <div id="repoModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-wa-panel border border-wa-border p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-white">Connect GitHub Repository</h3>
+        <button id="closeRepoModal" class="text-wa-muted hover:text-white text-lg font-bold px-2">&times;</button>
+      </div>
+      <p class="text-xs text-wa-muted mb-4">Enter your GitHub <code class="text-wa-blue">owner/repo</code> to fetch live releases, download counts, <code class="text-wa-blue">extension/manifest.json</code>, and real screenshots from <code class="text-wa-blue">docs/screenshots/</code>.</p>
+      <form id="repoForm" class="space-y-3">
+        <input id="repoInput" type="text" placeholder="e.g. username/whatsapp-r3dfox-tray" class="w-full px-3.5 py-2.5 rounded-xl bg-wa-bg border border-wa-border text-sm text-white placeholder-wa-muted focus:outline-none focus:border-wa-green" />
+        <div id="repoError" class="hidden text-xs text-red-400"></div>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" id="cancelRepoModal" class="px-4 py-2 rounded-xl bg-wa-elevated text-wa-muted hover:text-white text-xs font-semibold">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-wa-green hover:bg-[#20bd5a] text-wa-bg text-xs font-bold">Fetch Live Data</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Standalone Photo Viewer Modal -->
+  <div id="photoModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl rounded-2xl bg-[#0b1115] border border-wa-border overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 bg-wa-elevated border-b border-wa-border flex items-center justify-between">
+        <span id="photoModalTitle" class="text-sm font-bold text-white">Photo — Jermaine Brown</span>
+        <button id="closePhotoModal" class="px-2.5 py-1 rounded-lg bg-wa-hover text-wa-text hover:text-white text-xs font-bold">Esc / Close</button>
+      </div>
+      <div id="photoModalContent" class="p-6 flex items-center justify-center bg-[#0b1115] min-h-[280px]">
+        <!-- Crisp SVG preview injected by JS -->
+      </div>
+      <div class="px-4 py-3 bg-[#182229] border-t border-wa-border flex items-center justify-between">
+        <span class="text-xs text-wa-muted">1280 × 720 px · Full-Res Blob Stream</span>
+        <button id="photoModalSave" class="px-3.5 py-1.5 rounded-lg bg-wa-green text-wa-bg text-xs font-bold hover:bg-[#20bd5a]">Save Photo...</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Standalone Video Player Modal (Working Canvas Player + Volume Slider) -->
+  <div id="videoModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl rounded-2xl bg-black border border-wa-border overflow-hidden shadow-2xl">
+      <div class="px-4 py-2.5 bg-wa-elevated border-b border-wa-border flex items-center justify-between">
+        <span id="videoModalTitle" class="text-sm font-bold text-white">Video — Jermaine Brown</span>
+        <button id="closeVideoModal" class="px-2.5 py-1 rounded-lg bg-wa-hover text-wa-text hover:text-white text-xs font-bold">Esc / Close</button>
+      </div>
+      <!-- Animated Video Canvas -->
+      <div class="relative bg-black flex items-center justify-center">
+        <canvas id="videoCanvas" width="640" height="320" class="w-full h-auto max-h-[340px] block"></canvas>
+      </div>
+      <!-- Controls Bar -->
+      <div class="p-3.5 bg-[#141d23] border-t border-wa-border space-y-2.5">
+        <div class="flex items-center gap-3">
+          <input id="vidSeek" type="range" min="0" max="180" value="0" class="wa-slider flex-1" />
+          <span id="vidTimer" class="text-[11px] font-mono text-wa-muted w-20 text-right">00:00 / 00:18</span>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <button id="vidPlayPause" class="px-4 py-1.5 rounded-lg bg-wa-green text-wa-bg font-bold text-xs min-w-[72px] hover:bg-[#20bd5a]">Pause</button>
+            <button id="vidMute" class="px-2.5 py-1.5 rounded-lg bg-wa-elevated border border-wa-border text-white font-semibold text-xs min-w-[54px]">Vol</button>
+            <input id="vidVolume" type="range" min="0" max="100" value="80" class="wa-slider w-24 sm:w-32" />
+            <span id="vidVolPct" class="text-xs font-mono text-wa-muted w-9">80%</span>
+          </div>
+          <div class="text-[11px] text-wa-muted">Windows 7 WMP Engine · 512 KB Chunks</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screenshot Lightbox Modal -->
+  <div id="lightboxModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-4xl rounded-2xl bg-wa-panel border border-wa-border overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 bg-wa-elevated border-b border-wa-border flex items-center justify-between">
+        <span id="lightboxTitle" class="text-sm font-bold text-white">Screenshot Preview</span>
+        <button id="closeLightbox" class="px-2.5 py-1 rounded-lg bg-wa-hover text-wa-text hover:text-white text-xs font-bold">Close</button>
+      </div>
+      <div id="lightboxBody" class="p-4 bg-wa-bg flex items-center justify-center max-h-[80vh] overflow-auto"></div>
+    </div>
+  </div>
+
+  <!-- Windows 7 Corner Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 max-w-[340px] w-[calc(100vw-2rem)] pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    (function () {
+      "use strict";
+
+      // =========================================================================
+      // 1. BUILT-IN FALLBACK DATA (Populates page immediately before/without API)
+      // =========================================================================
+      const FALLBACK_RELEASES = [
+        {
+          tag_name: "v3.1.0",
+          name: "WhatsApp Mini Messenger for r3dfox (v3.1.0)",
+          published_at: "2026-12-18T20:00:00Z",
+          body: "- Vector Sent (✓), Delivered (✓✓), and bright blue Read Receipts (✓✓) beside every outgoing timestamp\n- Fixed full-color Twemoji reaction pills on Windows 7 (ignores WhatsApp's 1x1 blank spacer GIF)\n- Automatic single-tab deduplication in r3dfox to eliminate 'Use here' session conflicts\n- Built-in 'Use WhatsApp Here' button inside Mini Messenger if paused elsewhere",
+          assets: [
+            { name: "WhatsApp-r3dfox-Setup.exe", size: 168420, download_count: 842, browser_download_url: "#releases" },
+            { name: "whatsapp-r3dfox-addon.xpi", size: 28940, download_count: 215, browser_download_url: "#releases" }
+          ]
+        },
+        {
+          tag_name: "v3.0.0",
+          name: "WhatsApp Mini Messenger v3.0 — Media, Reactions & Status",
+          published_at: "2026-12-14T18:00:00Z",
+          body: "- Inline photo & video thumbnails directly inside chat bubbles\n- Standalone popup Photo Viewer & WMP Video Player with Play/Pause, Seek, Mute, and Volume slider\n- Live WhatsApp Server status indicator & contact online/typing/last seen presence",
+          assets: [
+            { name: "WhatsApp-r3dfox-Setup.exe", size: 161200, download_count: 363, browser_download_url: "#releases" }
+          ]
+        },
+        {
+          tag_name: "v2.0.0",
+          name: "WhatsApp Mini Messenger v2.0 — Floating Tray Chat",
+          published_at: "2026-12-10T15:00:00Z",
+          body: "- Added MSN/Facebook Messenger-style floating tray chat window\n- Recent chats sidebar with unread badges, last 20 messages, and instant quick reply\n- Clicking any corner toast opens Mini Messenger directly to that chat",
+          assets: [
+            { name: "WhatsApp-r3dfox-Setup.exe", size: 138900, download_count: 210, browser_download_url: "#releases" }
+          ]
+        },
+        {
+          tag_name: "v1.0.0",
+          name: "WhatsApp Tray for r3dfox v1.0 — Initial Windows 7 Release",
+          published_at: "2026-12-06T12:00:00Z",
+          body: "- Hide r3dfox to the Windows 7 system tray on minimize\n- Non-focus-stealing corner toast notifications for incoming WhatsApp messages\n- Single-file .NET Framework 4.0 installer with zero admin rights required",
+          assets: [
+            { name: "WhatsApp-r3dfox-Setup.exe", size: 118400, download_count: 145, browser_download_url: "#releases" }
+          ]
+        }
+      ];
+
+      const FEATURES = [
+        {
+          cat: "messenger",
+          title: "MSN-Style Tray Popup",
+          badge: "Mini Messenger",
+          desc: "Left-click the green W icon by your Windows 7 clock to pop open a sleek dark chat window right above the taskbar—r3dfox stays completely hidden."
+        },
+        {
+          cat: "messenger",
+          title: "Last 20 Messages & Quick Reply",
+          badge: "Mini Messenger",
+          desc: "Scroll through your recent 20 messages per chat and press Enter to reply instantly through your hidden r3dfox session."
+        },
+        {
+          cat: "media",
+          title: "Inline Photos & Video Previews",
+          badge: "Photos & Video",
+          desc: "Real thumbnails render right inside chat bubbles instead of plain [Photo] or [Video] placeholders, with green Play overlays for videos and GIFs."
+        },
+        {
+          cat: "media",
+          title: "Popup Photo Viewer & WMP Video Player",
+          badge: "Photos & Video",
+          desc: "Click any photo for a full-res viewer with Save, or click any video for a dedicated Windows Media Player popup with Play/Pause, seek bar, Mute, and 0–100% Volume slider."
+        },
+        {
+          cat: "messenger",
+          title: "Full-Color Twemoji Reactions",
+          badge: "Mini Messenger",
+          desc: "Captures real color emoji icons from r3dfox's Twemoji engine so Windows 7 displays crisp full-color reaction pills instead of blank boxes."
+        },
+        {
+          cat: "messenger",
+          title: "Vector Sent, Delivered & Blue Read Receipts",
+          badge: "Mini Messenger",
+          desc: "Crisp vector status icons beside every outgoing timestamp: clock while sending, single check when sent, double grey when delivered, and bright blue when read."
+        },
+        {
+          cat: "tray",
+          title: "Live Server & Online / Typing Status",
+          badge: "Tray & Toasts",
+          desc: "Monitor WhatsApp Server connectivity in the title bar and see live green online, typing..., or last seen status right under your contact's name."
+        },
+        {
+          cat: "tray",
+          title: "Non-Intrusive Corner Toast Popups",
+          badge: "Tray & Toasts",
+          desc: "Sleek bottom-right Windows 7 toast notifications show the sender and text without stealing focus. Click any toast to jump straight into that chat."
+        },
+        {
+          cat: "tech",
+          title: "Single-Tab Auto-Dedupe ('Use Here' Fix)",
+          badge: "Windows 7 Tech",
+          desc: "Automatically prevents duplicate WhatsApp Web tabs in r3dfox and includes a one-click 'Use WhatsApp Here' button if another device pauses your session."
+        },
+        {
+          cat: "tech",
+          title: ".NET 4.0 Zero-Bloat Native Build",
+          badge: "Windows 7 Tech",
+          desc: "Compiles with Windows 7's built-in .NET Framework 4.0 C# compiler into a tiny ~164 KB portable installer—no Electron, no Node.js, and no admin password needed."
+        }
+      ];
+
+      const ARCH_STEPS = [
+        {
+          title: "Hidden r3dfox Session",
+          file: "https://web.whatsapp.com",
+          protocol: "Official WhatsApp Web Multi-Device",
+          desc: "Runs your genuine, end-to-end encrypted WhatsApp Web session inside r3dfox. Because it uses the live web app, you never hit 'update required' lockouts or unofficial API ban risks.",
+          bullets: [
+            "Maintains persistent WebSocket connection while minimized to the Windows 7 system tray.",
+            "Handles all E2E encryption/decryption for texts, photos, and videos natively.",
+            "Stays muted during background video decryption so you never hear double audio."
+          ]
+        },
+        {
+          title: "DOM & Media Hook",
+          file: "extension/page-hook.js",
+          protocol: "window.postMessage ↔ DOM / Canvas API",
+          desc: "Injected into the WhatsApp Web page context at document_start to intercept notifications, read chats, capture thumbnails, and stream full-resolution media.",
+          bullets: [
+            "Reads recent chats, unread badges, last 20 messages, and vector receipt states (sent/delivered/read).",
+            "Renders reaction emojis to verified 24×24 full-color PNGs using r3dfox's Twemoji Mozilla font.",
+            "Streams full-res photos and decrypted videos in 512 KB Base64 chunks to avoid memory spikes."
+          ]
+        },
+        {
+          title: "Single-Tab Coordinator",
+          file: "extension/content.js & background.js",
+          protocol: "WebExtensions Native Messaging (stdio)",
+          desc: "Bridges the sandboxed WhatsApp Web tab to the native Windows 7 tray executable over Firefox's secure stdin/stdout Native Messaging pipe.",
+          bullets: [
+            "Automatically deduplicates web.whatsapp.com tabs so 'Open in another window' conflicts never loop.",
+            "Auto-syncs Mini Messenger the instant WhatsApp Web finishes loading.",
+            "Routes quick replies, chat selection, and media chunk requests in real time."
+          ]
+        },
+        {
+          title: "Win7 Tray & WMP Player",
+          file: "native-host/WhatsAppTrayHost.cs",
+          protocol: "Win32 User32 + .NET 4.0 WinForms + WMP ActiveX",
+          desc: "A lightweight native Windows 7 executable that manages the green tray icon, hides/restores r3dfox windows, draws the Mini Messenger UI, and hosts the media popups.",
+          bullets: [
+            "Draws rounded chat bubbles, vector blue read receipts, and full-color reaction pills with GDI+.",
+            "Embeds Windows 7's native Windows Media Player ActiveX control for zero-dependency MP4 playback.",
+            "Displays non-focus-stealing WS_EX_NOACTIVATE corner toast popups."
+          ]
+        },
+        {
+          title: "All-in-One Setup & CI",
+          file: "installer/Setup.cs & .github/workflows/build-release.yml",
+          protocol: "GitHub Actions (windows-latest) → .NET csc.exe",
+          desc: "Packages the r3dfox .xpi add-on, tray helper, and launcher into a single self-extracting Windows 7 Setup wizard automatically on every GitHub push.",
+          bullets: [
+            "Registers the Native Messaging host in HKCU (no administrator password required).",
+            "Auto-detects r3dfox.exe, creates optional Desktop/Startup shortcuts, and includes a clean Uninstall button.",
+            "Publishes downloadable Setup.exe and .xpi assets directly to GitHub Releases."
+          ]
+        }
+      ];
+
+      const FAQS = [
+        {
+          q: "How do I install WhatsApp Mini Messenger on Windows 7?",
+          a: "1) Download WhatsApp-r3dfox-Setup.exe from the latest release above. 2) Double-click it (no admin password needed) and verify it found your r3dfox.exe. 3) Click Install / Upgrade. 4) Click Add when r3dfox opens the add-on prompt, then open or refresh web.whatsapp.com. 5) Minimize r3dfox to the tray and left-click the green W icon by your clock!"
+        },
+        {
+          q: "Is this safe for my WhatsApp account?",
+          a: "Yes. Unlike unofficial bots or third-party protocol clones, this add-on runs 100% locally on top of the official web.whatsapp.com session inside your own r3dfox browser. Zero messages ever touch an external server."
+        },
+        {
+          q: "How do I add real screenshots to this release page?",
+          a: "Create a folder named docs/screenshots/ in your GitHub repository and upload any .png, .jpg, or .webp screenshots of your Windows 7 desktop. Once your repo is connected (or hosted on GitHub Pages), this page automatically fetches and displays them in the Screenshots Showcase!"
+        },
+        {
+          q: "How do I host this release page on GitHub Pages?",
+          a: "Save this file as docs/index.html in your repository, push to GitHub, then go to Settings → Pages → Source: Deploy from a branch → select main and /docs. Your live interactive release page will be online in about 60 seconds and will auto-detect your repository!"
+        }
+      ];
+
+      // =========================================================================
+      // 2. MINI MESSENGER SIMULATOR STATE & RENDERING
+      // =========================================================================
+      const simChats = [
+        {
+          id: "jermaine",
+          name: "Jermaine Brown",
+          status: "typing...",
+          online: true,
+          typing: true,
+          unread: 1,
+          preview: "typing...",
+          messages: [
+            { fromMe: false, text: "Wait you actually got WhatsApp running in the Win7 tray?!", time: "7:37 PM" },
+            { fromMe: true, text: "Yep, built my own Mini Messenger for r3dfox.", time: "7:38 PM", receipt: "read" },
+            { fromMe: true, media: "photo", text: "when you refuse to give up Windows 7 and they discontinue apps... you build your own lol", time: "7:39 PM", receipt: "read", reactions: [{ emoji: "😂", count: 1 }] },
+            { fromMe: false, media: "video", text: "Check out this quick clip of it!", time: "7:41 PM", reactions: [{ emoji: "🔥", count: 2 }] }
+          ]
+        },
+        {
+          id: "katryna",
+          name: "Katryna Swinimer",
+          status: "online",
+          online: true,
+          typing: false,
+          unread: 0,
+          preview: "They discontinued WhatsApp...",
+          messages: [
+            { fromMe: true, text: "I'm not stuck in the past, Windows 7 just works.", time: "7:15 PM", receipt: "read" },
+            { fromMe: false, text: "Haha honestly the dark tray popup looks cleaner than the official app.", time: "7:16 PM", reactions: [{ emoji: "👍", count: 1 }] }
+          ]
+        },
+        {
+          id: "sandor",
+          name: "Sandor Mailith",
+          status: "last seen today at 7:55 PM",
+          online: false,
+          typing: false,
+          unread: 0,
+          preview: "Zero Electron bloat is wild",
+          messages: [
+            { fromMe: false, text: "Zero Electron bloat is wild. How big is the installer?", time: "7:50 PM" },
+            { fromMe: true, text: "About 164 KB total—compiled with Win7's built-in .NET 4.0.", time: "7:52 PM", receipt: "delivered" }
+          ]
+        }
+      ];
+
+      let activeChatId = "jermaine";
+
+      function receiptSvg(receipt) {
+        if (!receipt) return "";
+        if (receipt === "sent") {
+          return `<svg class="w-3.5 h-3.5 inline-block ml-1 text-[#afded4]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3.5 8.5l3 3 6-6.5"/></svg>`;
+        }
+        const colorClass = receipt === "read" ? "text-wa-blue" : "text-[#afded4]";
+        return `<svg class="w-4 h-3.5 inline-block ml-1 ${colorClass}" viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2 8.5l3 3 6-6.5M8 9.8l2 1.7 6-6.5"/></svg>`;
+      }
+
+      function renderSimChats() {
+        const listEl = document.getElementById("simChatList");
+        listEl.innerHTML = simChats.map(chat => {
+          const isSel = chat.id === activeChatId;
+          return `
+            <button data-chat="${chat.id}" class="w-full text-left px-2.5 py-2.5 flex items-center justify-between gap-1.5 transition-colors relative ${isSel ? "bg-wa-hover" : "hover:bg-[#1a262d]"}">
+              ${isSel ? '<span class="absolute left-0 top-1 bottom-1 w-1 rounded-r bg-wa-green"></span>' : ''}
+              <div class="min-w-0 flex-1">
+                <div class="text-xs font-bold text-white truncate">${chat.name}</div>
+                <div class="text-[11px] truncate ${chat.typing ? "text-wa-green font-semibold" : "text-wa-muted"}">${chat.preview}</div>
+              </div>
+              ${chat.unread > 0 ? `<span class="w-5 h-5 rounded-full bg-wa-green text-wa-bg text-[10px] font-extrabold flex items-center justify-center shrink-0">${chat.unread}</span>` : ""}
+            </button>
+          `;
+        }).join("");
+
+        listEl.querySelectorAll("button[data-chat]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            activeChatId = btn.getAttribute("data-chat");
+            const c = simChats.find(x => x.id === activeChatId);
+            if (c) c.unread = 0;
+            renderSimChats();
+            renderSimMessages();
+          });
+        });
+      }
+
+      function renderSimMessages() {
+        const chat = simChats.find(x => x.id === activeChatId) || simChats[0];
+        document.getElementById("simActiveName").textContent = chat.name;
+        document.getElementById("simActiveStatus").textContent = chat.status;
+        document.getElementById("simActiveStatus").className = chat.online ? "text-wa-green font-medium truncate" : "text-wa-muted truncate";
+        document.getElementById("simContactDot").className = chat.online ? "w-2 h-2 rounded-full bg-wa-green" : "w-2 h-2 rounded-full bg-wa-muted";
+
+        const box = document.getElementById("simMessages");
+        box.innerHTML = chat.messages.map(m => {
+          const align = m.fromMe ? "items-end" : "items-start";
+          const bg = m.fromMe ? "bg-wa-greenDark border-[#0e7661]" : "bg-wa-elevated border-[#2e3e48]";
+
+          let mediaHtml = "";
+          if (m.media === "photo") {
+            mediaHtml = `
+              <div class="sim-open-photo cursor-pointer mb-1.5 rounded-lg overflow-hidden border border-white/10 relative group">
+                <svg viewBox="0 0 240 120" class="w-full h-28 bg-[#0e161c] block">
+                  <rect width="240" height="120" fill="#10202b"/>
+                  <rect x="14" y="14" width="212" height="92" rx="6" fill="#182b38" stroke="#25d366" stroke-opacity="0.4"/>
+                  <rect x="24" y="24" width="70" height="72" rx="4" fill="#111b21"/>
+                  <rect x="102" y="24" width="114" height="22" rx="4" fill="#005c4b"/>
+                  <rect x="102" y="54" width="90" height="18" rx="4" fill="#202c33"/>
+                  <circle cx="34" cy="36" r="5" fill="#25d366"/>
+                  <rect x="44" y="33" width="42" height="6" rx="3" fill="#2a3942"/>
+                  <rect x="44" y="45" width="32" height="4" rx="2" fill="#202c33"/>
+                </svg>
+                <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-wa-bg/90 text-[9px] font-bold text-wa-green">PHOTO • VIEW</span>
+              </div>
+            `;
+          } else if (m.media === "video") {
+            mediaHtml = `
+              <div class="sim-open-video cursor-pointer mb-1.5 rounded-lg overflow-hidden border border-white/10 relative group">
+                <svg viewBox="0 0 240 120" class="w-full h-28 bg-[#0b1115] block">
+                  <defs>
+                    <linearGradient id="vidGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#0f2922"/>
+                      <stop offset="100%" stop-color="#0b141a"/>
+                    </linearGradient>
+                  </defs>
+                  <rect width="240" height="120" fill="url(#vidGrad)"/>
+                  <circle cx="120" cy="56" r="20" fill="#0b141a" fill-opacity="0.85" stroke="#25d366" stroke-width="2.5"/>
+                  <polygon points="115,48 115,64 129,56" fill="#ffffff"/>
+                </svg>
+                <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-wa-bg/90 text-[9px] font-bold text-wa-green">VIDEO • PLAY</span>
+              </div>
+            `;
+          }
+
+          let reactHtml = "";
+          if (m.reactions && m.reactions.length) {
+            const pills = m.reactions.map(r => `<span>${r.emoji}${r.count > 1 ? `<span class="text-[10px] text-wa-text ml-0.5 font-bold">${r.count}</span>` : ""}</span>`).join("");
+            reactHtml = `<div class="-mt-2 ${m.fromMe ? "mr-2" : "ml-2"} z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#182229] border border-[#3e525e] text-xs shadow">${pills}</div>`;
+          }
+
+          return `
+            <div class="flex flex-col ${align}">
+              <div class="max-w-[85%] rounded-xl px-3 py-2 border ${bg} shadow-sm">
+                ${mediaHtml}
+                <div class="text-xs text-wa-text leading-relaxed break-words">${m.text}</div>
+                <div class="text-[10px] text-right mt-1 ${m.fromMe ? "text-[#ace0d4]" : "text-wa-muted"} flex items-center justify-end">
+                  <span>${m.time}</span>${receiptSvg(m.receipt)}
+                </div>
+              </div>
+              ${reactHtml}
+            </div>
+          `;
+        }).join("");
+
+        box.scrollTop = box.scrollHeight;
+
+        box.querySelectorAll(".sim-open-photo").forEach(el => {
+          el.addEventListener("click", () => openPhotoModal(chat.name));
+        });
+        box.querySelectorAll(".sim-open-video").forEach(el => {
+          el.addEventListener("click", () => openVideoModal(chat.name));
+        });
+      }
+
+      // Simulator Reply Form (Transitions Sent -> Delivered -> Blue Read)
+      document.getElementById("simReplyForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        const input = document.getElementById("simReplyInput");
+        const text = input.value.trim();
+        if (!text) return;
+
+        const chat = simChats.find(x => x.id === activeChatId);
+        if (!chat) return;
+
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        const newMsg = { fromMe: true, text: text, time: timeStr, receipt: "sent" };
+        chat.messages.push(newMsg);
+        chat.preview = text;
+        input.value = "";
+        renderSimChats();
+        renderSimMessages();
+
+        setTimeout(() => {
+          newMsg.receipt = "delivered";
+          renderSimMessages();
+        }, 700);
+
+        setTimeout(() => {
+          newMsg.receipt = "read";
+          renderSimMessages();
+        }, 1600);
+      });
+
+      // Simulator Header Buttons
+      document.getElementById("simBtnMin").addEventListener("click", () => {
+        document.getElementById("simBody").classList.add("hidden");
+        document.getElementById("simMinimizedBar").classList.remove("hidden");
+      });
+      document.getElementById("simBtnRestore").addEventListener("click", () => {
+        document.getElementById("simMinimizedBar").classList.add("hidden");
+        document.getElementById("simBody").classList.remove("hidden");
+      });
+      document.getElementById("simBtnSync").addEventListener("click", () => {
+        const st = document.getElementById("simServerStatus");
+        st.textContent = "Syncing with r3dfox...";
+        setTimeout(() => { st.textContent = "Server: Online"; }, 650);
+      });
+      document.getElementById("simBtnR3dfox").addEventListener("click", () => {
+        showWin7Toast("r3dfox Browser", "In Windows 7, this unhides your background r3dfox window directly to WhatsApp Web.");
+      });
+      document.getElementById("simBtnToast").addEventListener("click", () => {
+        showWin7Toast("Jermaine Brown", "Yo, that Windows 7 Mini Messenger toast popup looks awesome!", "jermaine");
+      });
+
+      // =========================================================================
+      // 3. WINDOWS 7 CORNER TOAST POPUP
+      // =========================================================================
+      function showWin7Toast(sender, body, targetChatId) {
+        const container = document.getElementById("toastContainer");
+        const toast = document.createElement("div");
+        toast.className = "toast-enter pointer-events-auto cursor-pointer rounded-xl bg-wa-panel border border-[#2a3942] shadow-2xl overflow-hidden flex";
+        toast.innerHTML = `
+          <div class="w-1.5 bg-wa-green shrink-0"></div>
+          <div class="p-3 flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-bold tracking-wider text-wa-green uppercase">WHATSAPP • CLICK TO REPLY</span>
+              <button class="toast-close text-wa-muted hover:text-white text-xs font-bold px-1">&times;</button>
+            </div>
+            <div class="text-sm font-bold text-white truncate mt-0.5">${sender}</div>
+            <div class="text-xs text-wa-text/80 line-clamp-2 mt-0.5">${body}</div>
+          </div>
+        `;
+
+        toast.addEventListener("click", (e) => {
+          if (e.target.classList.contains("toast-close")) {
+            toast.remove();
+            return;
+          }
+          if (targetChatId) {
+            activeChatId = targetChatId;
+            document.getElementById("simMinimizedBar").classList.add("hidden");
+            document.getElementById("simBody").classList.remove("hidden");
+            renderSimChats();
+            renderSimMessages();
+            document.getElementById("simWindow").scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+          toast.remove();
+        });
+
+        container.appendChild(toast);
+        setTimeout(() => { if (toast.parentNode) toast.remove(); }, 6500);
+      }
+
+      // =========================================================================
+      // 4. STANDALONE PHOTO VIEWER & ANIMATED VIDEO PLAYER MODALS
+      // =========================================================================
+      const photoModal = document.getElementById("photoModal");
+      function openPhotoModal(senderName) {
+        document.getElementById("photoModalTitle").textContent = "Photo — " + senderName;
+        document.getElementById("photoModalContent").innerHTML = `
+          <svg viewBox="0 0 520 280" class="w-full max-w-lg rounded-xl border border-wa-border shadow-lg">
+            <rect width="520" height="280" fill="#0f1d26"/>
+            <rect x="24" y="24" width="472" height="232" rx="10" fill="#111b21" stroke="#25d366" stroke-width="1.5"/>
+            <rect x="24" y="24" width="472" height="32" rx="10" fill="#202c33"/>
+            <circle cx="42" cy="40" r="5" fill="#25d366"/>
+            <text x="56" y="44" fill="#ffffff" font-family="Inter, sans-serif" font-size="11" font-weight="700">WhatsApp Mini Messenger — Windows 7 Desktop Capture</text>
+            <rect x="40" y="72" width="130" height="168" rx="6" fill="#182229"/>
+            <rect x="184" y="72" width="296" height="44" rx="8" fill="#005c4b"/>
+            <text x="196" y="92" fill="#e9edef" font-family="Inter, sans-serif" font-size="11">when you refuse to give up Windows 7</text>
+            <text x="196" y="106" fill="#e9edef" font-family="Inter, sans-serif" font-size="11">so you build your own WhatsApp for Win7</text>
+            <rect x="184" y="128" width="210" height="34" rx="8" fill="#202c33"/>
+            <text x="196" y="149" fill="#e9edef" font-family="Inter, sans-serif" font-size="11">That actually looks super clean!</text>
+          </svg>
+        `;
+        photoModal.classList.remove("hidden");
+      }
+      document.getElementById("closePhotoModal").addEventListener("click", () => photoModal.classList.add("hidden"));
+      document.getElementById("photoModalSave").addEventListener("click", () => {
+        showWin7Toast("Photo Viewer", "In the Windows 7 app, this opens the native Save File dialog for the full-resolution image.");
+      });
+
+      // Video Player Modal with Animated Canvas
+      const videoModal = document.getElementById("videoModal");
+      const vidCanvas = document.getElementById("videoCanvas");
+      const vidCtx = vidCanvas.getContext("2d");
+      const vidSeek = document.getElementById("vidSeek");
+      const vidTimer = document.getElementById("vidTimer");
+      const vidPlayBtn = document.getElementById("vidPlayPause");
+      const vidMuteBtn = document.getElementById("vidMute");
+      const vidVolSlider = document.getElementById("vidVolume");
+      const vidVolPct = document.getElementById("vidVolPct");
+
+      let vidPlaying = false;
+      let vidMuted = false;
+      let vidTime = 0; // tenths of a second (0..180 = 18.0s)
+      let vidRaf = null;
+      let vidLastTs = 0;
+
+      function formatSec(sec) {
+        const s = Math.floor(sec);
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return String(m).padStart(2, "0") + ":" + String(r).padStart(2, "0");
+      }
+
+      function drawVideoFrame() {
+        const w = vidCanvas.width;
+        const h = vidCanvas.height;
+        const t = vidTime / 10;
+
+        // Dark animated wave background
+        const grad = vidCtx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, "#0b141a");
+        grad.addColorStop(1, "#0f2e24");
+        vidCtx.fillStyle = grad;
+        vidCtx.fillRect(0, 0, w, h);
+
+        // Animated audio/video visualizer bars
+        const bars = 24;
+        const barW = 12;
+        const gap = 8;
+        const startX = (w - (bars * (barW + gap))) / 2;
+        const volFactor = vidMuted ? 0.08 : (parseInt(vidVolSlider.value, 10) / 100);
+
+        for (let i = 0; i < bars; i++) {
+          const wave = Math.abs(Math.sin(t * 2.5 + i * 0.45));
+          const bh = 16 + wave * 95 * Math.max(0.15, volFactor);
+          vidCtx.fillStyle = i % 3 === 0 ? "#53bdeb" : "#25d366";
+          vidCtx.fillRect(startX + i * (barW + gap), (h / 2) - bh / 2, barW, bh);
+        }
+
+        // Caption overlay
+        vidCtx.fillStyle = "rgba(11, 20, 26, 0.78)";
+        vidCtx.fillRect(16, 16, 260, 32);
+        vidCtx.fillStyle = "#25d366";
+        vidCtx.font = "bold 12px Inter, sans-serif";
+        vidCtx.fillText(vidPlaying ? "● PLAYING — WMP WIN7 ENGINE" : "❚❚ PAUSED", 28, 36);
+
+        vidSeek.value = Math.min(180, Math.floor(vidTime));
+        vidTimer.textContent = formatSec(t) + " / 00:18";
+      }
+
+      function videoLoop(ts) {
+        if (!vidPlaying) return;
+        if (!vidLastTs) vidLastTs = ts;
+        const dt = (ts - vidLastTs) / 100; // tenths of a second
+        vidLastTs = ts;
+        vidTime += dt;
+        if (vidTime >= 180) vidTime = 0;
+        drawVideoFrame();
+        vidRaf = requestAnimationFrame(videoLoop);
+      }
+
+      function openVideoModal(senderName) {
+        document.getElementById("videoModalTitle").textContent = "Video — " + senderName;
+        videoModal.classList.remove("hidden");
+        vidPlaying = true;
+        vidPlayBtn.textContent = "Pause";
+        vidLastTs = 0;
+        drawVideoFrame();
+        cancelAnimationFrame(vidRaf);
+        vidRaf = requestAnimationFrame(videoLoop);
+      }
+
+      function closeVideoModal() {
+        vidPlaying = false;
+        cancelAnimationFrame(vidRaf);
+        videoModal.classList.add("hidden");
+      }
+
+      document.getElementById("closeVideoModal").addEventListener("click", closeVideoModal);
+      vidPlayBtn.addEventListener("click", () => {
+        vidPlaying = !vidPlaying;
+        vidPlayBtn.textContent = vidPlaying ? "Pause" : "Play";
+        if (vidPlaying) {
+          vidLastTs = 0;
+          vidRaf = requestAnimationFrame(videoLoop);
+        } else {
+          drawVideoFrame();
+        }
+      });
+      vidSeek.addEventListener("input", () => {
+        vidTime = parseInt(vidSeek.value, 10);
+        drawVideoFrame();
+      });
+      vidVolSlider.addEventListener("input", () => {
+        const v = parseInt(vidVolSlider.value, 10);
+        if (vidMuted && v > 0) {
+          vidMuted = false;
+          vidMuteBtn.textContent = "Vol";
+          vidMuteBtn.classList.remove("text-red-400");
+        }
+        vidVolPct.textContent = v + "%";
+        drawVideoFrame();
+      });
+      vidMuteBtn.addEventListener("click", () => {
+        vidMuted = !vidMuted;
+        vidMuteBtn.textContent = vidMuted ? "Muted" : "Vol";
+        vidMuteBtn.classList.toggle("text-red-400", vidMuted);
+        drawVideoFrame();
+      });
+
+      // =========================================================================
+      // 5. FEATURES GRID & FILTERING
+      // =========================================================================
+      function renderFeatures(filterCat) {
+        const grid = document.getElementById("featureGrid");
+        const items = filterCat === "all" ? FEATURES : FEATURES.filter(f => f.cat === filterCat);
+        grid.innerHTML = items.map(f => `
+          <div class="rounded-2xl bg-wa-panel border border-wa-border p-5 hover:border-wa-green/50 transition-colors">
+            <span class="inline-block px-2.5 py-0.5 rounded-md bg-wa-elevated text-wa-green text-[11px] font-bold mb-3">${f.badge}</span>
+            <h3 class="text-base font-bold text-white">${f.title}</h3>
+            <p class="text-sm text-wa-muted leading-relaxed mt-2">${f.desc}</p>
+          </div>
+        `).join("");
+      }
+
+      document.getElementById("featureFilters").addEventListener("click", (e) => {
+        const btn = e.target.closest(".filter-pill");
+        if (!btn) return;
+        document.querySelectorAll(".filter-pill").forEach(p => {
+          p.className = "filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-wa-elevated text-wa-muted hover:text-white border border-wa-border transition-colors";
+        });
+        btn.className = "filter-pill active px-3.5 py-1.5 rounded-full text-xs font-semibold bg-wa-green text-wa-bg transition-colors";
+        renderFeatures(btn.getAttribute("data-cat"));
+      });
+
+      // =========================================================================
+      // 6. ARCHITECTURE EXPLORER
+      // =========================================================================
+      let activeArchIdx = 0;
+      function renderArch() {
+        const stepsEl = document.getElementById("archSteps");
+        stepsEl.innerHTML = ARCH_STEPS.map((s, idx) => {
+          const isAct = idx === activeArchIdx;
+          return `
+            <button data-arch="${idx}" class="w-full text-left p-4 rounded-xl border transition-all flex items-center gap-3.5 ${isAct ? "bg-wa-elevated border-wa-green shadow-lg shadow-wa-green/10" : "bg-wa-panel border-wa-border hover:border-[#3a4f5c]"}">
+              <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${isAct ? "bg-wa-green text-wa-bg" : "bg-wa-bg text-wa-muted border border-wa-border"}">${idx + 1}</span>
+              <div class="min-w-0">
+                <div class="text-sm font-bold text-white truncate">${s.title}</div>
+                <div class="text-[11px] font-mono text-wa-muted truncate">${s.file}</div>
+              </div>
+            </button>
+          `;
+        }).join("");
+
+        stepsEl.querySelectorAll("button[data-arch]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            activeArchIdx = parseInt(btn.getAttribute("data-arch"), 10);
+            renderArch();
+          });
+        });
+
+        const cur = ARCH_STEPS[activeArchIdx];
+        document.getElementById("archStepNum").textContent = `Step ${activeArchIdx + 1} of ${ARCH_STEPS.length}`;
+        document.getElementById("archTitle").textContent = cur.title;
+        document.getElementById("archFile").textContent = cur.file;
+        document.getElementById("archDesc").textContent = cur.desc;
+        document.getElementById("archProtocol").textContent = cur.protocol;
+        document.getElementById("archBullets").innerHTML = cur.bullets.map(b => `
+          <li class="flex items-start gap-2">
+            <span class="text-wa-green font-bold mt-0.5">✓</span>
+            <span>${b}</span>
+          </li>
+        `).join("");
+      }
+
+      // =========================================================================
+      // 7. SCREENSHOTS SHOWCASE (Fallback SVGs + Live GitHub docs/screenshots/)
+      // =========================================================================
+      const FALLBACK_SCREENSHOTS = [
+        {
+          title: "Mini Messenger Tray Window (v3.1)",
+          caption: "Recent chats, inline photos, blue double-check read receipts, and full-color Twemoji reactions.",
+          svg: `<svg viewBox="0 0 420 260" class="w-full h-48 bg-wa-bg block"><rect width="420" height="260" fill="#0b141a"/><rect x="16" y="16" width="388" height="228" rx="10" fill="#111b21" stroke="#30424d"/><rect x="16" y="16" width="388" height="30" rx="10" fill="#202c33"/><circle cx="32" cy="31" r="4.5" fill="#25d366"/><text x="44" y="34" fill="#fff" font-family="Inter,sans-serif" font-size="10" font-weight="700">WhatsApp Mini Messenger • Server: Online</text><rect x="24" y="54" width="112" height="182" rx="6" fill="#182229"/><rect x="30" y="64" width="100" height="26" rx="4" fill="#2a3942"/><text x="36" y="80" fill="#fff" font-family="Inter,sans-serif" font-size="9" font-weight="600">Jermaine Brown</text><rect x="144" y="54" width="252" height="148" rx="6" fill="#0b141a"/><rect x="156" y="66" width="160" height="32" rx="8" fill="#202c33"/><rect x="210" y="108" width="174" height="44" rx="8" fill="#005c4b"/><text x="348" y="144" fill="#53bdeb" font-family="Inter,sans-serif" font-size="10" font-weight="700">✓✓</text><rect x="144" y="208" width="194" height="28" rx="6" fill="#2a3942"/><rect x="344" y="208" width="52" height="28" rx="6" fill="#25d366"/></svg>`
+        },
+        {
+          title: "Standalone Video Player & Photo Viewer",
+          caption: "Dedicated Windows 7 WMP popup player with Play/Pause, seek bar, Mute, and 0–100% Volume slider.",
+          svg: `<svg viewBox="0 0 420 260" class="w-full h-48 bg-black block"><rect width="420" height="260" fill="#070c10"/><rect x="24" y="18" width="372" height="172" rx="8" fill="#0f2520" stroke="#25d366" stroke-opacity="0.4"/><circle cx="210" cy="104" r="24" fill="#0b141a" stroke="#25d366" stroke-width="2.5"/><polygon points="204,94 204,114 222,104" fill="#fff"/><rect x="24" y="198" width="372" height="44" rx="8" fill="#141d23"/><rect x="36" y="210" width="290" height="4" rx="2" fill="#2a3942"/><rect x="36" y="210" width="145" height="4" rx="2" fill="#25d366"/><rect x="36" y="220" width="56" height="16" rx="4" fill="#25d366"/><rect x="104" y="225" width="90" height="4" rx="2" fill="#53bdeb"/></svg>`
+        },
+        {
+          title: "Windows 7 Corner Toast & Setup Wizard",
+          caption: "Non-focus-stealing bottom-right toast alerts and a single-file .NET 4.0 installer.",
+          svg: `<svg viewBox="0 0 420 260" class="w-full h-48 bg-wa-bg block"><rect width="420" height="260" fill="#0b141a"/><rect x="24" y="24" width="230" height="160" rx="8" fill="#111b21" stroke="#2a3942"/><text x="38" y="48" fill="#25d366" font-family="Inter,sans-serif" font-size="11" font-weight="700">WhatsApp Setup (v3.1)</text><rect x="38" y="64" width="200" height="20" rx="4" fill="#202c33"/><rect x="38" y="144" width="110" height="26" rx="6" fill="#25d366"/><rect x="148" y="154" width="252" height="82" rx="8" fill="#182229" stroke="#25d366" stroke-width="1.5"/><rect x="148" y="154" width="6" height="82" rx="3" fill="#25d366"/><text x="166" y="176" fill="#25d366" font-family="Inter,sans-serif" font-size="9" font-weight="700">WHATSAPP • CLICK TO REPLY</text><text x="166" y="196" fill="#fff" font-family="Inter,sans-serif" font-size="11" font-weight="700">Jermaine Brown</text><text x="166" y="216" fill="#d1d7db" font-family="Inter,sans-serif" font-size="10">Check out the new Win7 tray app!</text></svg>`
+        }
+      ];
+
+      function renderScreenshots(liveImages) {
+        const grid = document.getElementById("screenshotsGrid");
+        const items = (liveImages && liveImages.length > 0) ? liveImages : FALLBACK_SCREENSHOTS;
+
+        grid.innerHTML = items.map((item, idx) => `
+          <div data-shot="${idx}" class="cursor-pointer group rounded-2xl bg-wa-panel border border-wa-border overflow-hidden hover:border-wa-green/60 transition-all">
+            <div class="overflow-hidden border-b border-wa-border bg-wa-bg">
+              ${item.url
+                ? `<img src="${item.url}" alt="${item.title}" class="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-300" onerror="this.src='https://placehold.co/600x360/111b21/25d366?text=Screenshot'" />`
+                : `<div class="group-hover:scale-105 transition-transform duration-300">${item.svg}</div>`
+              }
+            </div>
+            <div class="p-4">
+              <h3 class="text-sm font-bold text-white">${item.title}</h3>
+              <p class="text-xs text-wa-muted mt-1 leading-relaxed">${item.caption || "Captured from repository docs/screenshots/"}</p>
+            </div>
+          </div>
+        `).join("");
+
+        grid.querySelectorAll("[data-shot]").forEach(card => {
+          card.addEventListener("click", () => {
+            const item = items[parseInt(card.getAttribute("data-shot"), 10)];
+            document.getElementById("lightboxTitle").textContent = item.title;
+            document.getElementById("lightboxBody").innerHTML = item.url
+              ? `<img src="${item.url}" alt="${item.title}" class="max-w-full max-h-[72vh] rounded-xl" />`
+              : `<div class="w-full max-w-2xl">${item.svg}</div>`;
+            document.getElementById("lightboxModal").classList.remove("hidden");
+          });
+        });
+      }
+
+      document.getElementById("closeLightbox").addEventListener("click", () => {
+        document.getElementById("lightboxModal").classList.add("hidden");
+      });
+
+      // =========================================================================
+      // 8. RELEASES & FAQ RENDERING
+      // =========================================================================
+      function formatBytes(bytes) {
+        if (!bytes) return "—";
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+        return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+      }
+
+      function renderReleases(releases, repoSlug) {
+        if (!releases || releases.length === 0) releases = FALLBACK_RELEASES;
+        const latest = releases[0];
+
+        // Update Hero stats & download buttons
+        document.getElementById("heroVersionBadge").innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-wa-green animate-pulse"></span> Latest: ${latest.tag_name}`;
+        document.getElementById("statVersion").textContent = latest.tag_name;
+
+        let totalDl = 0;
+        let exeAsset = null;
+        let xpiAsset = null;
+        releases.forEach(r => {
+          (r.assets || []).forEach(a => {
+            totalDl += (a.download_count || 0);
+          });
+        });
+        (latest.assets || []).forEach(a => {
+          if (a.name.endsWith(".exe")) exeAsset = a;
+          if (a.name.endsWith(".xpi")) xpiAsset = a;
+        });
+
+        document.getElementById("statSize").textContent = exeAsset ? formatBytes(exeAsset.size) : "164 KB";
+        document.getElementById("statDownloads").textContent = totalDl.toLocaleString();
+        if (latest.published_at) {
+          const d = new Date(latest.published_at);
+          document.getElementById("statUpdated").textContent = d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+        }
+
+        if (exeAsset && exeAsset.browser_download_url) {
+          document.getElementById("btnDownloadExe").href = exeAsset.browser_download_url;
+        }
+        if (xpiAsset && xpiAsset.browser_download_url) {
+          document.getElementById("btnDownloadXpi").href = xpiAsset.browser_download_url;
+        }
+        if (repoSlug) {
+          document.getElementById("btnSourceGithub").href = "https://github.com/" + repoSlug;
+        }
+
+        // Render release cards
+        const listEl = document.getElementById("releasesList");
+        listEl.innerHTML = releases.slice(0, 6).map((r, idx) => {
+          const dateStr = r.published_at ? new Date(r.published_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
+          const notes = (r.body || "No release notes provided.").split("\n").map(line => line.trim()).filter(Boolean);
+          const assetsHtml = (r.assets || []).map(a => `
+            <a href="${a.browser_download_url}" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-wa-bg hover:bg-wa-hover border border-wa-border text-xs font-medium text-wa-text transition-colors">
+              <span class="text-wa-green font-bold">↓</span>
+              <span>${a.name}</span>
+              <span class="text-wa-muted">(${formatBytes(a.size)})</span>
+              <span class="text-wa-blue font-semibold">${(a.download_count || 0).toLocaleString()} dl</span>
+            </a>
+          `).join("");
+
+          return `
+            <div class="rounded-2xl bg-wa-panel border ${idx === 0 ? "border-wa-green/50" : "border-wa-border"} p-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-wa-border">
+                <div class="flex items-center gap-2.5">
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${idx === 0 ? "bg-wa-green text-wa-bg" : "bg-wa-elevated text-wa-text"}">${r.tag_name}</span>
+                  <h3 class="text-base font-bold text-white">${r.name || r.tag_name}</h3>
+                </div>
+                <span class="text-xs text-wa-muted">${dateStr}</span>
+              </div>
+              <ul class="mt-3 space-y-1.5 text-sm text-wa-muted">
+                ${notes.map(n => `<li>${n.replace(/^[-*]\s*/, "• ")}</li>`).join("")}
+              </ul>
+              ${assetsHtml ? `<div class="mt-4 pt-3 border-t border-wa-border flex flex-wrap gap-2">${assetsHtml}</div>` : ""}
+            </div>
+          `;
+        }).join("");
+      }
+
+      function renderFaq() {
+        const container = document.getElementById("faqAccordion");
+        container.innerHTML = FAQS.map((item, i) => `
+          <div class="rounded-xl bg-wa-panel border border-wa-border overflow-hidden">
+            <button data-faq="${i}" class="w-full text-left px-5 py-4 flex items-center justify-between gap-4 font-semibold text-sm text-white hover:bg-wa-elevated/50 transition-colors">
+              <span>${item.q}</span>
+              <span class="faq-icon text-wa-green font-bold text-lg leading-none transition-transform">${i === 0 ? "−" : "+"}</span>
+            </button>
+            <div class="faq-body px-5 pb-4 text-sm text-wa-muted leading-relaxed ${i === 0 ? "" : "hidden"}">
+              ${item.a}
+            </div>
+          </div>
+        `).join("");
+
+        container.querySelectorAll("button[data-faq]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const body = btn.nextElementSibling;
+            const icon = btn.querySelector(".faq-icon");
+            const isHidden = body.classList.toggle("hidden");
+            icon.textContent = isHidden ? "+" : "−";
+          });
+        });
+      }
+
+      // =========================================================================
+      // 9. GITHUB REST API AUTO-DETECTION & LIVE FETCHER
+      // =========================================================================
+      async function fetchGitHubRepoData(repoSlug) {
+        if (!repoSlug || !repoSlug.includes("/")) return false;
+        const dot = document.getElementById("repoStatusDot");
+        const label = document.getElementById("repoPillLabel");
+        dot.className = "w-2 h-2 rounded-full bg-wa-blue animate-pulse";
+        label.textContent = "Syncing " + repoSlug + "...";
+
+        try {
+          // 1. Fetch Releases
+          const relResp = await fetch(`https://api.github.com/repos/${repoSlug}/releases`);
+          if (!relResp.ok) throw new Error("Repository not found or API rate-limited.");
+          const releases = await relResp.json();
+          if (Array.isArray(releases) && releases.length > 0) {
+            renderReleases(releases, repoSlug);
+          }
+
+          // 2. Fetch extension/manifest.json
+          try {
+            const mfResp = await fetch(`https://api.github.com/repos/${repoSlug}/contents/extension/manifest.json`);
+            if (mfResp.ok) {
+              const mfData = await mfResp.json();
+              const decoded = JSON.parse(atob(mfData.content.replace(/\n/g, "")));
+              document.getElementById("mfId").textContent = (decoded.browser_specific_settings && decoded.browser_specific_settings.gecko && decoded.browser_specific_settings.gecko.id) || "whatsapp-tray@r3dfox.local";
+              document.getElementById("mfVersion").textContent = decoded.version || "3.1.0";
+              document.getElementById("mfMv").textContent = "v" + (decoded.manifest_version || 2);
+              document.getElementById("mfGecko").textContent = (decoded.browser_specific_settings && decoded.browser_specific_settings.gecko && decoded.browser_specific_settings.gecko.strict_min_version) || "91.0";
+              document.getElementById("mfPerms").textContent = (decoded.permissions || []).filter(p => !p.startsWith("http")).join(", ");
+              document.getElementById("manifestSourceBadge").textContent = "Live from " + repoSlug;
+            }
+          } catch (e) {}
+
+          // 3. Fetch real screenshots from docs/screenshots/
+          try {
+            const scResp = await fetch(`https://api.github.com/repos/${repoSlug}/contents/docs/screenshots`);
+            if (scResp.ok) {
+              const files = await scResp.json();
+              const imgs = files
+                .filter(f => /\.(png|jpe?g|webp|gif)$/i.test(f.name))
+                .map(f => ({
+                  title: f.name.replace(/\.[^.]+$/, "").replace(/[-_]/g, " "),
+                  caption: "Live screenshot from docs/screenshots/" + f.name,
+                  url: f.download_url
+                }));
+              if (imgs.length > 0) {
+                renderScreenshots(imgs);
+                document.getElementById("screenshotsSubtitle").textContent = `Loaded ${imgs.length} live screenshot(s) from ${repoSlug}/docs/screenshots/`;
+              }
+            }
+          } catch (e) {}
+
+          localStorage.setItem("wa_win7_repo", repoSlug);
+          dot.className = "w-2 h-2 rounded-full bg-wa-green";
+          label.textContent = repoSlug;
+          return true;
+        } catch (err) {
+          dot.className = "w-2 h-2 rounded-full bg-amber-400";
+          label.textContent = "Connect GitHub Repo";
+          return false;
+        }
+      }
+
+      // Repo Modal Controls
+      const repoModal = document.getElementById("repoModal");
+      const repoInput = document.getElementById("repoInput");
+      const repoError = document.getElementById("repoError");
+
+      document.getElementById("btnConnectRepo").addEventListener("click", () => {
+        repoError.classList.add("hidden");
+        repoInput.value = localStorage.getItem("wa_win7_repo") || "";
+        repoModal.classList.remove("hidden");
+        repoInput.focus();
+      });
+      document.getElementById("closeRepoModal").addEventListener("click", () => repoModal.classList.add("hidden"));
+      document.getElementById("cancelRepoModal").addEventListener("click", () => repoModal.classList.add("hidden"));
+
+      document.getElementById("repoForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const slug = repoInput.value.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, "");
+        if (!slug.includes("/")) {
+          repoError.textContent = "Please use the format owner/repository (e.g. rabbit/whatsapp-r3dfox-tray).";
+          repoError.classList.remove("hidden");
+          return;
+        }
+        const ok = await fetchGitHubRepoData(slug);
+        if (ok) {
+          repoModal.classList.add("hidden");
+          showWin7Toast("GitHub Connected", "Live releases and manifest synced from " + slug);
+        } else {
+          repoError.textContent = "Could not fetch repository. Check the name or ensure it is public.";
+          repoError.classList.remove("hidden");
+        }
+      });
+
+      // Global Escape key closes modals
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          photoModal.classList.add("hidden");
+          closeVideoModal();
+          document.getElementById("lightboxModal").classList.add("hidden");
+          repoModal.classList.add("hidden");
+        }
+      });
+
+      // =========================================================================
+      // 10. INITIALIZE PAGE
+      // =========================================================================
+      renderSimChats();
+      renderSimMessages();
+      renderFeatures("all");
+      renderArch();
+      renderScreenshots(null);
+      renderReleases(FALLBACK_RELEASES, null);
+      renderFaq();
+
+      // Auto-detect GitHub Pages host (*.github.io/repo-name) or saved repo
+      const host = window.location.hostname;
+      let autoRepo = localStorage.getItem("wa_win7_repo") || "";
+      if (host.endsWith(".github.io")) {
+        const owner = host.replace(".github.io", "");
+        const segs = window.location.pathname.split("/").filter(Boolean);
+        if (owner && segs.length > 0) {
+          autoRepo = owner + "/" + segs[0];
+        }
+      }
+      if (autoRepo) {
+        fetchGitHubRepoData(autoRepo);
+      }
+    })();
+  </script>
+</body>
+</html>
+```
