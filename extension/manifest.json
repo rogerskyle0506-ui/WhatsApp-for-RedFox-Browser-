@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "WhatsApp Tray for r3dfox",
-  "version": "3.0.0",
-  "description": "MSN/Facebook Messenger-style Windows 7 tray chat window with live photos, popup video player, full-color reactions, and online status for WhatsApp Web on r3dfox.",
+  "version": "3.1.0",
+  "description": "MSN/Facebook Messenger-style Windows 7 tray chat window with photos, video player, full-color reactions, read receipts, online status, and single-tab auto-sync for WhatsApp Web on r3dfox.",
   "icons": {
     "48": "icons/icon-48.png",
     "96": "icons/icon-96.png"
