@@ -9,42 +9,14 @@
   <div class="header">
     <img src="icons/icon-48.png" alt="" class="logo">
     <div class="title-block">
-      <h1>WhatsApp Tray</h1>
+      <h1>WhatsApp Tray v2</h1>
       <div id="statusBadge" class="badge warn">Checking helper...</div>
     </div>
   </div>
 
   <div class="section">
-    <button id="btnHide" class="btn primary">Hide to System Tray</button>
+    <button id="btnMessenger" class="btn primary">Open Mini Messenger</button>
+    <button id="btnHide" class="btn secondary">Hide r3dfox to System Tray</button>
     <button id="btnOpen" class="btn secondary">Open &amp; Pin WhatsApp Web</button>
     <button id="btnTest" class="btn secondary">Send Test Toast Popup</button>
   </div>
-
-  <div class="section toggles">
-    <label class="toggle-row">
-      <input type="checkbox" id="chkCustomToast">
-      <span>Show Windows 7 toast popups</span>
-    </label>
-    <label class="toggle-row">
-      <input type="checkbox" id="chkAutoMin">
-      <span>Minimize button hides to tray</span>
-    </label>
-    <label class="toggle-row">
-      <input type="checkbox" id="chkSound">
-      <span>Play notification sound</span>
-    </label>
-  </div>
-
-  <div id="helpBox" class="help-box hidden">
-    <strong>Tray Helper Not Connected</strong>
-    <p>Run <code>WhatsApp-r3dfox-Setup.exe</code> first, then restart r3dfox.</p>
-    <button id="btnRetry" class="btn small">Retry Connection</button>
-  </div>
-
-  <div class="footer">
-    Click any toast popup or the green tray icon to bring WhatsApp back.
-  </div>
-
-  <script src="popup.js"></script>
-</body>
-</html>
