@@ -1,6 +1,9 @@
 (function () {
   "use strict";
 
+  if (window.__WA_TRAY_CONTENT_HOOKED__) return;
+  window.__WA_TRAY_CONTENT_HOOKED__ = true;
+
   var api = typeof browser !== "undefined" ? browser : chrome;
 
   try {
