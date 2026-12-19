@@ -8,6 +8,8 @@
     useCustomToast: true
   };
 
+  var isSendingMessage = false;
+
   function postToContent(payload) {
     try {
       payload.source = "WA_TRAY_BRIDGE";
@@ -28,7 +30,6 @@
       body: String(opts.body || ""),
       tag: String(opts.tag || "")
     });
-    // Also schedule a state sync so Mini Messenger refreshes live
     scheduleSync(600);
   }
 
@@ -122,7 +123,6 @@
     var rows = [];
     for (var i = 0; i < nodes.length; i++) {
       var node = nodes[i];
-      // Skip nested rows inside already-found rows
       if (node.parentElement && node.parentElement.closest && node.parentElement.closest('[role="listitem"], [role="row"]')) {
         continue;
       }
@@ -140,7 +140,6 @@
       var sp = titleSpans[i];
       var t = cleanText(sp.getAttribute("title"));
       if (!t) continue;
-      // Skip status/icon tooltips
       if (/^(muted|pinned|unread|delivered|read|sent|typing)/i.test(t)) continue;
       return t;
     }
@@ -158,7 +157,6 @@
       if (!title || seen[title]) continue;
       seen[title] = true;
 
-      // Preview text (second titled span or selectable text inside row)
       var preview = "";
       var spans = row.querySelectorAll("span[title]");
       for (var j = 0; j < spans.length; j++) {
@@ -176,7 +174,6 @@
         }
       }
 
-      // Unread count badge
       var unread = 0;
       var unreadEl = row.querySelector('[aria-label*="unread" i], [data-testid="icon-unread-count"]');
       if (unreadEl) {
@@ -191,7 +188,6 @@
         }
       }
 
-      // Active state check
       var selected = row.getAttribute("aria-selected") === "true" ||
         Boolean(row.querySelector('[aria-selected="true"]'));
 
@@ -227,7 +223,6 @@
   }
 
   function parsePrePlainText(pre) {
-    // Typical format: "[7:15 PM, 12/18/2026] Sender Name: "
     var res = { time: "", sender: "" };
     if (!pre) return res;
     var m = /^\[([^\]]+)\]\s*(.*?):\s*$/.exec(pre.trim());
@@ -239,6 +234,51 @@
     return res;
   }
 
+  function detectFromMe(el) {
+    if (!el) return false;
+
+    // 1. Check message-out / message-in classes on self, child, or parent
+    if (el.classList && el.classList.contains("message-out")) return true;
+    if (el.querySelector && el.querySelector(".message-out")) return true;
+    if (el.closest && el.closest(".message-out")) return true;
+
+    // 2. Check WhatsApp data-id ("true_..." = sent by you, "false_..." = received)
+    var idEl = (el.hasAttribute && el.hasAttribute("data-id"))
+      ? el
+      : ((el.closest && el.closest("[data-id]")) || (el.querySelector && el.querySelector("[data-id]")));
+    if (idEl) {
+      var did = (idEl.getAttribute("data-id") || "").toLowerCase();
+      if (did.indexOf("true_") === 0) return true;
+      if (did.indexOf("false_") === 0) return false;
+    }
+
+    // 3. Check outgoing-only icons (delivery/read checkmarks & right bubble tail)
+    if (el.querySelector && el.querySelector(
+      '[data-icon*="dblcheck"], [data-icon*="msg-check"], [data-icon*="msg-time"], [data-icon*="tail-out"], ' +
+      '[data-testid*="msg-dblcheck"], [data-testid*="msg-check"], [data-testid*="msg-time"], ' +
+      'span[aria-label="Read" i], span[aria-label="Delivered" i], span[aria-label="Sent" i], span[aria-label="Pending" i]'
+    )) {
+      return true;
+    }
+
+    // 4. Visual right-side alignment fallback
+    try {
+      var mainEl = document.querySelector("#main");
+      var bubbleEl = el.querySelector("[data-pre-plain-text]") || el;
+      if (mainEl && bubbleEl && mainEl.getBoundingClientRect && bubbleEl.getBoundingClientRect) {
+        var mr = mainEl.getBoundingClientRect();
+        var br = bubbleEl.getBoundingClientRect();
+        if (mr.width > 100 && br.width > 0 && br.width < mr.width * 0.85) {
+          var leftGap = br.left - mr.left;
+          var rightGap = mr.right - br.right;
+          if (leftGap > rightGap + 30) return true;
+        }
+      }
+    } catch (e) {}
+
+    return false;
+  }
+
   function extractMessages(maxCount) {
     var limit = maxCount || 20;
     var main = document.querySelector("#main");
@@ -246,7 +286,17 @@
 
     var nodes = main.querySelectorAll("div.message-in, div.message-out");
     if (!nodes || nodes.length === 0) {
-      nodes = main.querySelectorAll("[data-id]");
+      var rawNodes = main.querySelectorAll("[data-id]");
+      var filtered = [];
+      for (var r = 0; r < rawNodes.length; r++) {
+        var rn = rawNodes[r];
+        if (rn.parentElement && rn.parentElement.closest) {
+          var anc = rn.parentElement.closest("[data-id]");
+          if (anc && main.contains(anc)) continue;
+        }
+        filtered.push(rn);
+      }
+      nodes = filtered;
     }
 
     var collected = [];
@@ -254,22 +304,15 @@
 
     for (var i = startIdx; i < nodes.length; i++) {
       var el = nodes[i];
-      var fromMe = el.classList.contains("message-out");
-      if (!fromMe && !el.classList.contains("message-in")) {
-        var did = el.getAttribute("data-id") || "";
-        if (!did) continue;
-        fromMe = did.indexOf("true_") === 0;
-      }
+      var fromMe = detectFromMe(el);
 
       var copyable = el.querySelector("[data-pre-plain-text]");
       var meta = parsePrePlainText(copyable ? copyable.getAttribute("data-pre-plain-text") : "");
 
-      // Extract message body text (collect all selectable text spans)
       var textParts = [];
       var selectable = el.querySelectorAll("span.selectable-text");
       for (var j = 0; j < selectable.length; j++) {
         var sp = selectable[j];
-        // Skip quoted reply snippet inside the same bubble if nested inside quoted-mention
         if (sp.closest && sp.closest('[aria-label*="Quoted" i], .quoted-mention')) {
           continue;
         }
@@ -280,7 +323,6 @@
 
       var text = textParts.join("\n").trim();
 
-      // Fallback labels for media messages so bubbles are never blank
       if (!text) {
         if (el.querySelector('[data-icon*="ptt"], [data-icon*="audio"], audio')) {
           text = "[Voice message]";
@@ -290,15 +332,14 @@
           text = "[Photo]";
         } else if (el.querySelector('[data-icon*="document"]')) {
           text = "[Document]";
-        } else if (el.querySelector('img[alt]')) {
-          var alt = cleanText(el.querySelector('img[alt]').getAttribute('alt'));
+        } else if (el.querySelector("img[alt]")) {
+          var alt = cleanText(el.querySelector("img[alt]").getAttribute("alt"));
           text = alt ? alt : "[Sticker / Media]";
         } else {
-          continue; // Skip non-message dividers/spacers
+          continue;
         }
       }
 
-      // Fallback timestamp from bottom corner of bubble
       var timeStr = meta.time;
       if (!timeStr) {
         var metaSpans = el.querySelectorAll("span[dir='auto'], span");
@@ -338,14 +379,12 @@
   }
 
   // -------------------------------------------------------------------
-  // 3. SELECT A CHAT & SEND A REPLY (Works even while r3dfox is hidden!)
+  // 3. SELECT A CHAT & SEND A SINGLE CLEAN REPLY
   // -------------------------------------------------------------------
-  function simulateClick(el) {
+  function simulateRowClick(el) {
     if (!el) return;
     var opts = { bubbles: true, cancelable: true, view: window, button: 0 };
-    try { el.dispatchEvent(new PointerEvent("pointerdown", opts)); } catch (e) {}
     try { el.dispatchEvent(new MouseEvent("mousedown", opts)); } catch (e) {}
-    try { el.dispatchEvent(new PointerEvent("pointerup", opts)); } catch (e) {}
     try { el.dispatchEvent(new MouseEvent("mouseup", opts)); } catch (e) {}
     try { el.dispatchEvent(new MouseEvent("click", opts)); } catch (e) {}
   }
@@ -360,7 +399,6 @@
     var rows = getChatRows();
     var matchRow = null;
 
-    // Pass 1: Exact match
     for (var i = 0; i < rows.length; i++) {
       var t = extractChatTitleFromRow(rows[i].el).toLowerCase();
       if (t === needle) {
@@ -369,7 +407,6 @@
       }
     }
 
-    // Pass 2: Partial match
     if (!matchRow) {
       for (var j = 0; j < rows.length; j++) {
         var t2 = extractChatTitleFromRow(rows[j].el).toLowerCase();
@@ -385,9 +422,8 @@
       return false;
     }
 
-    var clickTarget = matchRow.querySelector('span[title]') || matchRow;
-    simulateClick(clickTarget);
-    simulateClick(matchRow);
+    var clickTarget = matchRow.querySelector("span[title]") || matchRow;
+    simulateRowClick(clickTarget);
 
     setTimeout(pushFullState, 300);
     setTimeout(pushFullState, 750);
@@ -423,10 +459,8 @@
     return null;
   }
 
-  function insertTextIntoComposer(box, text) {
+  function focusComposerEnd(box) {
     box.focus();
-
-    // Place selection at the end of the composer
     try {
       var range = document.createRange();
       range.selectNodeContents(box);
@@ -437,8 +471,21 @@
         sel.addRange(range);
       }
     } catch (e) {}
+  }
 
-    // Strategy 1: Synthetic Paste Event (works reliably with Meta Lexical even when hidden!)
+  // Tries ONE insertion method at a time and waits for Lexical to update
+  // so the text is NEVER inserted multiple times.
+  function insertTextAsync(box, text, doneCallback) {
+    focusComposerEnd(box);
+
+    if (cleanText(box.textContent).length > 0) {
+      try {
+        document.execCommand("selectAll", false, null);
+        document.execCommand("delete", false, null);
+      } catch (e) {}
+    }
+
+    // Method 1: Synthetic Paste (cleanest for WhatsApp Lexical editor)
     try {
       var dt = new DataTransfer();
       dt.setData("text/plain", text);
@@ -450,49 +497,60 @@
       box.dispatchEvent(pasteEvt);
     } catch (e) {}
 
-    if (cleanText(box.textContent).length > 0) {
-      return true;
-    }
+    setTimeout(function () {
+      if (cleanText(box.textContent).length > 0) {
+        doneCallback(true);
+        return;
+      }
 
-    // Strategy 2: execCommand('insertText')
-    try {
-      document.execCommand("insertText", false, text);
-      box.dispatchEvent(new InputEvent("input", {
-        bubbles: true,
-        inputType: "insertText",
-        data: text
-      }));
-    } catch (e) {}
+      // Method 2: Only runs if Method 1 left the box completely empty
+      focusComposerEnd(box);
+      try {
+        document.execCommand("insertText", false, text);
+      } catch (e) {}
 
-    if (cleanText(box.textContent).length > 0) {
-      return true;
-    }
+      setTimeout(function () {
+        if (cleanText(box.textContent).length > 0) {
+          doneCallback(true);
+          return;
+        }
 
-    // Strategy 3: beforeinput + input fallback
-    try {
-      box.dispatchEvent(new InputEvent("beforeinput", {
-        bubbles: true,
-        cancelable: true,
-        inputType: "insertText",
-        data: text
-      }));
-      box.dispatchEvent(new InputEvent("input", {
-        bubbles: true,
-        inputType: "insertText",
-        data: text
-      }));
-    } catch (e) {}
+        // Method 3: Last-resort fallback only if still empty
+        focusComposerEnd(box);
+        try {
+          box.dispatchEvent(new InputEvent("beforeinput", {
+            bubbles: true,
+            cancelable: true,
+            inputType: "insertText",
+            data: text
+          }));
+        } catch (e) {}
 
-    return cleanText(box.textContent).length > 0;
+        setTimeout(function () {
+          doneCallback(cleanText(box.textContent).length > 0);
+        }, 120);
+      }, 140);
+    }, 140);
   }
 
   function sendTextToActiveChat(text, targetChat) {
     var msgText = String(text || "").trim();
     if (!msgText) return;
 
+    // Prevent accidental double-sending while a send is already running
+    if (isSendingMessage) return;
+    isSendingMessage = true;
+
+    var releaseLock = function () {
+      setTimeout(function () {
+        isSendingMessage = false;
+      }, 500);
+    };
+
     var doSend = function () {
       var box = findComposerBox();
       if (!box) {
+        releaseLock();
         postToContent({
           type: "SEND_RESULT",
           ok: false,
@@ -501,14 +559,21 @@
         return;
       }
 
-      var inserted = insertTextIntoComposer(box, msgText);
+      insertTextAsync(box, msgText, function (inserted) {
+        if (!inserted) {
+          releaseLock();
+          postToContent({
+            type: "SEND_RESULT",
+            ok: false,
+            error: "Could not type into WhatsApp box. Click Sync and try again."
+          });
+          return;
+        }
 
-      setTimeout(function () {
         var sendBtn = findSendButton();
-        if (sendBtn) {
-          simulateClick(sendBtn);
+        if (sendBtn && typeof sendBtn.click === "function") {
+          sendBtn.click();
         } else {
-          // Press Enter fallback
           var enterOpts = {
             key: "Enter",
             code: "Enter",
@@ -518,24 +583,23 @@
             cancelable: true
           };
           box.dispatchEvent(new KeyboardEvent("keydown", enterOpts));
-          box.dispatchEvent(new KeyboardEvent("keypress", enterOpts));
-          box.dispatchEvent(new KeyboardEvent("keyup", enterOpts));
         }
 
         postToContent({
           type: "SEND_RESULT",
-          ok: inserted
+          ok: true
         });
 
-        setTimeout(pushFullState, 350);
-        setTimeout(pushFullState, 900);
-      }, 140);
+        releaseLock();
+        setTimeout(pushFullState, 400);
+        setTimeout(pushFullState, 1000);
+      });
     };
 
     var currentTitle = getActiveChatTitle();
     if (targetChat && cleanText(targetChat).toLowerCase() !== cleanText(currentTitle).toLowerCase()) {
       selectChatByTitle(targetChat);
-      setTimeout(doSend, 420);
+      setTimeout(doSend, 450);
     } else {
       doSend();
     }
