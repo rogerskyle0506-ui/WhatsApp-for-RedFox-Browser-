@@ -36,7 +36,7 @@ namespace WhatsAppTraySetup
 
         public SetupForm()
         {
-            this.Text = "WhatsApp Mini Messenger for r3dfox - Setup (v2.0)";
+            this.Text = "WhatsApp Mini Messenger for r3dfox - Setup (v3.0)";
             this.ClientSize = new Size(510, 360);
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
@@ -57,14 +57,14 @@ namespace WhatsAppTraySetup
             this.Controls.Add(header);
 
             Label lblTitle = new Label();
-            lblTitle.Text = "WhatsApp Mini Messenger for r3dfox (v2.0)";
+            lblTitle.Text = "WhatsApp Mini Messenger for r3dfox (v3.0)";
             lblTitle.Font = new Font("Segoe UI", 13f, FontStyle.Bold);
             lblTitle.ForeColor = Color.FromArgb(37, 211, 102);
             lblTitle.SetBounds(18, 12, 470, 26);
             header.Controls.Add(lblTitle);
 
             Label lblSub = new Label();
-            lblSub.Text = "Tray Mini Chat Window, Quick Reply, Toast Popups & r3dfox Add-on.";
+            lblSub.Text = "Tray Chat, Photos & Video Player, Reactions, Online Status & r3dfox Add-on.";
             lblSub.Font = new Font("Segoe UI", 8.8f);
             lblSub.ForeColor = Color.FromArgb(160, 174, 184);
             lblSub.SetBounds(18, 40, 475, 20);
@@ -106,7 +106,7 @@ namespace WhatsAppTraySetup
             this.Controls.Add(chkStartup);
 
             lblStatus = new Label();
-            lblStatus.Text = "Ready to install or upgrade. No administrator password required.";
+            lblStatus.Text = "Ready to install or upgrade to v3.0. No administrator password required.";
             lblStatus.BackColor = Color.FromArgb(24, 34, 41);
             lblStatus.ForeColor = Color.FromArgb(209, 215, 219);
             lblStatus.Padding = new Padding(10, 8, 10, 8);
@@ -297,7 +297,7 @@ namespace WhatsAppTraySetup
                 string manifestJson =
                     "{\r\n" +
                     "  \"name\": \"" + HOST_NAME + "\",\r\n" +
-                    "  \"description\": \"Windows 7 Mini Messenger, System Tray & Toast Helper for WhatsApp on r3dfox\",\r\n" +
+                    "  \"description\": \"Windows 7 Mini Messenger, Media Viewer, Reactions & Toast Helper for WhatsApp on r3dfox\",\r\n" +
                     "  \"path\": \"" + escapedExe + "\",\r\n" +
                     "  \"type\": \"stdio\",\r\n" +
                     "  \"allowed_extensions\": [\"" + ADDON_ID + "\"]\r\n" +
@@ -342,7 +342,7 @@ namespace WhatsAppTraySetup
 
                 btnOpenAddon.Enabled = true;
                 lblStatus.ForeColor = Color.FromArgb(37, 211, 102);
-                lblStatus.Text = "v2.0 installed! Opening the updated add-on in r3dfox — click 'Add', then refresh your WhatsApp Web tab.";
+                lblStatus.Text = "v3.0 installed! Opening the updated add-on in r3dfox — click 'Add', then refresh your WhatsApp Web tab.";
 
                 LaunchAddonInBrowser(browserPath, addonXpi);
             }
