@@ -129,6 +129,7 @@ namespace WhatsAppTrayHost
         public string Sender = "";
         public string Text = "";
         public string Time = "";
+        public string Receipt = "";
         public string MediaType = "";
         public string MediaId = "";
         public string MediaThumb = "";
@@ -380,6 +381,106 @@ namespace WhatsAppTrayHost
                         x += 14;
                     }
                     x += 4;
+                }
+            }
+        }
+    }
+
+
+    class MessageFooterControl : Control
+    {
+        public string TimeText = "";
+        public string Receipt = ""; // "pending", "sent", "delivered", "read"
+        public bool FromMe = false;
+
+        public MessageFooterControl()
+        {
+            this.DoubleBuffered = true;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            using (SolidBrush bg = new SolidBrush(this.BackColor))
+                g.FillRectangle(bg, this.ClientRectangle);
+
+            bool hasReceipt = FromMe && !string.IsNullOrEmpty(Receipt);
+            int iconSpace = hasReceipt ? 20 : 0;
+
+            Color timeColor = FromMe ? Color.FromArgb(172, 224, 212) : Color.FromArgb(142, 158, 168);
+            Rectangle textRect = new Rectangle(0, 0, Math.Max(10, this.Width - iconSpace), this.Height);
+
+            if (!string.IsNullOrEmpty(TimeText))
+            {
+                using (Font tf = new Font("Segoe UI", 7.3f, FontStyle.Regular))
+                {
+                    TextRenderer.DrawText(
+                        g,
+                        TimeText,
+                        tf,
+                        textRect,
+                        timeColor,
+                        TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix
+                    );
+                }
+            }
+
+            if (!hasReceipt) return;
+
+            int ix = this.Width - 17;
+            int iy = (this.Height - 10) / 2;
+
+            if (Receipt == "pending")
+            {
+                using (Pen p = new Pen(Color.FromArgb(166, 218, 206), 1.3f))
+                {
+                    g.DrawEllipse(p, ix + 3, iy + 1, 9, 9);
+                    g.DrawLine(p, ix + 7.5f, iy + 5.5f, ix + 7.5f, iy + 3f);
+                    g.DrawLine(p, ix + 7.5f, iy + 5.5f, ix + 10f, iy + 6.5f);
+                }
+            }
+            else if (Receipt == "sent")
+            {
+                using (Pen p = new Pen(Color.FromArgb(175, 222, 212), 1.6f))
+                {
+                    p.StartCap = LineCap.Round;
+                    p.EndCap = LineCap.Round;
+                    p.LineJoin = LineJoin.Round;
+                    g.DrawLines(p, new PointF[]
+                    {
+                        new PointF(ix + 4f, iy + 5.5f),
+                        new PointF(ix + 7f, iy + 8.5f),
+                        new PointF(ix + 13f, iy + 2f)
+                    });
+                }
+            }
+            else
+            {
+                Color checkColor = (Receipt == "read")
+                    ? Color.FromArgb(83, 189, 235)
+                    : Color.FromArgb(175, 222, 212);
+
+                using (Pen p = new Pen(checkColor, 1.6f))
+                {
+                    p.StartCap = LineCap.Round;
+                    p.EndCap = LineCap.Round;
+                    p.LineJoin = LineJoin.Round;
+
+                    g.DrawLines(p, new PointF[]
+                    {
+                        new PointF(ix + 1f, iy + 5.5f),
+                        new PointF(ix + 4f, iy + 8.5f),
+                        new PointF(ix + 10f, iy + 2f)
+                    });
+
+                    g.DrawLines(p, new PointF[]
+                    {
+                        new PointF(ix + 6.5f, iy + 6.8f),
+                        new PointF(ix + 8.5f, iy + 8.5f),
+                        new PointF(ix + 14.5f, iy + 2f)
+                    });
                 }
             }
         }
@@ -1100,6 +1201,7 @@ namespace WhatsAppTrayHost
         private Action<string, string, string, Image> onOpenMedia;
         private Action onOpenFullBrowser;
         private Action onOpenWhatsAppTab;
+        private Action onUseHere;
 
         private ChatListBox chatList;
         private BufferedPanel messagesPanel;
@@ -1111,6 +1213,7 @@ namespace WhatsAppTrayHost
         private TextBox txtReply;
         private Button btnSend;
         private Button btnOpenTab;
+        private Button btnUseHere;
         private Label lblEmptyHint;
         private System.Windows.Forms.Timer pollTimer;
 
@@ -1130,7 +1233,8 @@ namespace WhatsAppTrayHost
             Action<string, string> sendMessageCb,
             Action<string, string, string, Image> openMediaCb,
             Action openFullBrowserCb,
-            Action openWhatsAppTabCb)
+            Action openWhatsAppTabCb,
+            Action useHereCb)
         {
             this.onRequestSync = requestSyncCb;
             this.onSelectChat = selectChatCb;
@@ -1138,6 +1242,7 @@ namespace WhatsAppTrayHost
             this.onOpenMedia = openMediaCb;
             this.onOpenFullBrowser = openFullBrowserCb;
             this.onOpenWhatsAppTab = openWhatsAppTabCb;
+            this.onUseHere = useHereCb;
 
             this.Text = "WhatsApp Mini Messenger";
             this.FormBorderStyle = FormBorderStyle.None;
@@ -1405,6 +1510,23 @@ namespace WhatsAppTrayHost
                 if (this.onOpenWhatsAppTab != null) this.onOpenWhatsAppTab();
             };
             messagesPanel.Controls.Add(btnOpenTab);
+
+            btnUseHere = new Button();
+            btnUseHere.Text = "Use WhatsApp Here";
+            btnUseHere.FlatStyle = FlatStyle.Flat;
+            btnUseHere.FlatAppearance.BorderSize = 0;
+            btnUseHere.BackColor = Color.FromArgb(37, 211, 102);
+            btnUseHere.ForeColor = Color.FromArgb(11, 20, 26);
+            btnUseHere.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            btnUseHere.SetBounds(90, 198, 190, 34);
+            btnUseHere.Visible = false;
+            btnUseHere.Cursor = Cursors.Hand;
+            btnUseHere.Click += delegate(object s, EventArgs e)
+            {
+                lblSubStatus.Text = "Reconnecting WhatsApp session here...";
+                if (this.onUseHere != null) this.onUseHere();
+            };
+            messagesPanel.Controls.Add(btnUseHere);
         }
 
         private Button MakeHeaderButton(string text, int width, Color bg)
@@ -1536,6 +1658,7 @@ namespace WhatsAppTrayHost
         public void MergeEmojiIcons(Dictionary<string, string> iconMap)
         {
             if (iconMap == null) return;
+            bool addedAny = false;
             foreach (KeyValuePair<string, string> kv in iconMap)
             {
                 if (string.IsNullOrEmpty(kv.Key) || string.IsNullOrEmpty(kv.Value)) continue;
@@ -1543,10 +1666,29 @@ namespace WhatsAppTrayHost
                 try
                 {
                     byte[] bytes = Convert.FromBase64String(kv.Value);
-                    Image img = Image.FromStream(new MemoryStream(bytes));
-                    emojiIconCache[kv.Key] = img;
+                    using (MemoryStream ms = new MemoryStream(bytes))
+                    using (Bitmap temp = new Bitmap(ms))
+                    {
+                        bool hasPixels = false;
+                        for (int py = 0; py < temp.Height && !hasPixels; py += 2)
+                        {
+                            for (int px = 0; px < temp.Width; px += 2)
+                            {
+                                if (temp.GetPixel(px, py).A > 24) { hasPixels = true; break; }
+                            }
+                        }
+                        if (hasPixels)
+                        {
+                            emojiIconCache[kv.Key] = new Bitmap(temp);
+                            addedAny = true;
+                        }
+                    }
                 }
                 catch { }
+            }
+            if (addedAny && messagesPanel != null && !messagesPanel.IsDisposed)
+            {
+                messagesPanel.Invalidate(true);
             }
         }
 
@@ -1611,6 +1753,7 @@ namespace WhatsAppTrayHost
         public void UpdateState(
             bool whatsappOpen,
             bool loggedIn,
+            bool sessionConflict,
             string serverState,
             string serverLabel,
             string activeChat,
@@ -1632,6 +1775,24 @@ namespace WhatsAppTrayHost
                 lblEmptyHint.Text = "WhatsApp Web isn't open in r3dfox yet.\nClick the button below to load it quietly in the background.";
                 lblEmptyHint.Visible = true;
                 btnOpenTab.Visible = true;
+                btnUseHere.Visible = false;
+                lastMessagesSignature = "";
+                ClearMessageBubblesOnly();
+                return;
+            }
+
+            if (!loggedIn && sessionConflict)
+            {
+                lblActiveChat.Text = "Open in Another Window";
+                contactStatusDot.Visible = false;
+                lblSubStatus.Left = 12;
+                lblSubStatus.ForeColor = Color.FromArgb(251, 191, 36);
+                lblSubStatus.Text = "WhatsApp is active in another tab or device";
+                lblEmptyHint.Text = "WhatsApp paused here because it was opened somewhere else.\nClick below to switch it straight back here without reopening r3dfox.";
+                lblEmptyHint.Visible = true;
+                btnOpenTab.Visible = false;
+                btnUseHere.Visible = true;
+                lastMessagesSignature = "";
                 ClearMessageBubblesOnly();
                 return;
             }
@@ -1646,11 +1807,14 @@ namespace WhatsAppTrayHost
                 lblEmptyHint.Text = "WhatsApp Web is waiting for login.\nClick 'r3dfox' in the top bar to scan your QR code, then hide it again.";
                 lblEmptyHint.Visible = true;
                 btnOpenTab.Visible = false;
+                btnUseHere.Visible = false;
+                lastMessagesSignature = "";
                 ClearMessageBubblesOnly();
                 return;
             }
 
             btnOpenTab.Visible = false;
+            btnUseHere.Visible = false;
 
             // Update left chat list without flickering selection
             suppressListEvent = true;
@@ -1676,12 +1840,13 @@ namespace WhatsAppTrayHost
 
             // Build signature including media thumb presence and reactions so updates always repaint cleanly
             StringBuilder sig = new StringBuilder();
-            sig.Append(activeChat).Append("|").Append(messages.Count);
+            sig.Append(activeChat).Append("|").Append(messages.Count).Append("|e").Append(emojiIconCache.Count);
             for (int i = 0; i < messages.Count; i++)
             {
                 ChatMessage m = messages[i];
                 sig.Append("|").Append(m.FromMe ? "1" : "0")
                    .Append(":").Append(m.Time)
+                   .Append(":").Append(m.Receipt)
                    .Append(":").Append(m.MediaType)
                    .Append(":").Append(m.MediaThumb != null ? m.MediaThumb.Length : 0)
                    .Append(":").Append(m.Text);
@@ -1705,7 +1870,7 @@ namespace WhatsAppTrayHost
             for (int i = messagesPanel.Controls.Count - 1; i >= 0; i--)
             {
                 Control c = messagesPanel.Controls[i];
-                if (c != lblEmptyHint && c != btnOpenTab)
+                if (c != lblEmptyHint && c != btnOpenTab && c != btnUseHere)
                 {
                     messagesPanel.Controls.RemoveAt(i);
                     c.Dispose();
@@ -1798,10 +1963,10 @@ namespace WhatsAppTrayHost
                     int senderH = showSender ? 16 : 0;
                     int mediaBlockH = hasVisualMedia ? (previewH + 6) : 0;
                     int textBlockH = !string.IsNullOrEmpty(m.Text) ? (Math.Max(18, textSize.Height) + 2) : 0;
-                    int timeW = string.IsNullOrEmpty(m.Time) ? 0 : 54;
+                    int timeW = string.IsNullOrEmpty(m.Time) ? 0 : (m.FromMe ? 76 : 54);
 
-                    int contentW = Math.Max(Math.Max(textSize.Width, previewW), timeW + 10);
-                    int bubbleW = Math.Max(Math.Min(maxBubbleWidth, contentW + 22), 92);
+                    int contentW = Math.Max(Math.Max(textSize.Width, previewW), timeW + 12);
+                    int bubbleW = Math.Max(Math.Min(maxBubbleWidth, contentW + 22), m.FromMe ? 104 : 92);
                     int bubbleH = 8 + senderH + mediaBlockH + textBlockH + 18;
 
                     RoundedBubblePanel bubble = new RoundedBubblePanel();
@@ -1888,17 +2053,16 @@ namespace WhatsAppTrayHost
                         bubble.Controls.Add(lblBody);
                     }
 
-                    if (!string.IsNullOrEmpty(m.Time))
+                    if (!string.IsNullOrEmpty(m.Time) || (m.FromMe && !string.IsNullOrEmpty(m.Receipt)))
                     {
-                        Label lblTime = new Label();
-                        lblTime.Text = m.Time;
-                        lblTime.Font = timeFont;
-                        lblTime.ForeColor = m.FromMe ? Color.FromArgb(166, 218, 206) : Color.FromArgb(134, 150, 160);
-                        lblTime.BackColor = Color.Transparent;
-                        lblTime.TextAlign = ContentAlignment.MiddleRight;
-                        lblTime.SetBounds(10, bubbleH - 17, bubbleW - 18, 13);
-                        lblTime.ContextMenu = cm;
-                        bubble.Controls.Add(lblTime);
+                        MessageFooterControl footer = new MessageFooterControl();
+                        footer.BackColor = bubble.FillColor;
+                        footer.TimeText = m.Time ?? "";
+                        footer.Receipt = m.Receipt ?? "";
+                        footer.FromMe = m.FromMe;
+                        footer.SetBounds(10, bubbleH - 18, bubbleW - 18, 14);
+                        footer.ContextMenu = cm;
+                        bubble.Controls.Add(footer);
                     }
 
                     messagesPanel.Controls.Add(bubble);
@@ -2170,7 +2334,8 @@ namespace WhatsAppTrayHost
                 delegate(string text, string chatTitle) { SendReplyToExtension(text, chatTitle); },
                 delegate(string mediaId, string mediaType, string title, Image thumb) { OpenMediaPopup(mediaId, mediaType, title, thumb); },
                 delegate() { ShowBrowserAndFocusWhatsApp(); },
-                delegate() { SendSimpleCmd("ensure_whatsapp_tab"); }
+                delegate() { SendSimpleCmd("ensure_whatsapp_tab"); },
+                delegate() { SendSimpleCmd("use_here"); }
             );
 
             ContextMenu menu = new ContextMenu();
@@ -2751,6 +2916,7 @@ namespace WhatsAppTrayHost
                     {
                         bool waOpen = GetBool(data, "whatsappOpen", true);
                         bool loggedIn = GetBool(data, "loggedIn", false);
+                        bool sessionConflict = GetBool(data, "sessionConflict", false);
                         string serverState = GetStr(data, "serverState");
                         string serverLabel = GetStr(data, "serverLabel");
                         string activeChat = GetStr(data, "activeChat");
@@ -2807,6 +2973,7 @@ namespace WhatsAppTrayHost
                                 cm.Sender = GetStr(item, "sender");
                                 cm.Text = GetStr(item, "text");
                                 cm.Time = GetStr(item, "time");
+                                cm.Receipt = GetStr(item, "receipt");
                                 cm.MediaType = GetStr(item, "mediaType");
                                 cm.MediaId = GetStr(item, "mediaId");
                                 cm.MediaThumb = GetStr(item, "mediaThumb");
@@ -2838,6 +3005,7 @@ namespace WhatsAppTrayHost
                         messengerForm.UpdateState(
                             waOpen,
                             loggedIn,
+                            sessionConflict,
                             serverState,
                             serverLabel,
                             activeChat,
