@@ -4,6 +4,7 @@
   var api = typeof browser !== "undefined" ? browser : chrome;
 
   var statusBadge = document.getElementById("statusBadge");
+  var btnMessenger = document.getElementById("btnMessenger");
   var btnHide = document.getElementById("btnHide");
   var btnOpen = document.getElementById("btnOpen");
   var btnTest = document.getElementById("btnTest");
@@ -22,12 +23,14 @@
         statusBadge.textContent = "Connected to Windows Tray";
         statusBadge.className = "badge ok";
         helpBox.classList.add("hidden");
+        btnMessenger.disabled = false;
         btnHide.disabled = false;
         btnTest.disabled = false;
       } else {
         statusBadge.textContent = "Tray Helper Not Connected";
         statusBadge.className = "badge warn";
         helpBox.classList.remove("hidden");
+        btnMessenger.disabled = true;
         btnHide.disabled = true;
         btnTest.disabled = true;
       }
@@ -50,6 +53,12 @@
       }
     });
   }
+
+  btnMessenger.addEventListener("click", function () {
+    api.runtime.sendMessage({ type: "OPEN_MINI_MESSENGER" }, function () {
+      window.close();
+    });
+  });
 
   btnHide.addEventListener("click", function () {
     api.runtime.sendMessage({ type: "HIDE_TO_TRAY" }, function () {
