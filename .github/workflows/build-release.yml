@@ -1,4 +1,4 @@
-name: Build WhatsApp Tray for r3dfox (Windows 7)
+name: Build WhatsApp Mini Messenger for r3dfox (Windows 7)
 
 on:
   push:
@@ -99,14 +99,14 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.0.{0}', github.run_number) }}
-          name: WhatsApp Tray for r3dfox (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.0.{0}', github.run_number) }})
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v2.0.{0}', github.run_number) }}
+          name: WhatsApp Mini Messenger for r3dfox (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v2.0.{0}', github.run_number) }})
           body: |
-            ### Windows 7 All-in-One Installer
+            ### Windows 7 Mini Messenger & Tray Installer (v2.0)
             1. Download **`WhatsApp-r3dfox-Setup.exe`** below.
-            2. Double-click it on Windows 7 and click **Install & Open Add-on**.
-            3. Click **Add** when r3dfox asks to install the **WhatsApp Tray** add-on.
-            4. Click the green **W** button on your r3dfox toolbar to hide WhatsApp into the system tray and test toast popups!
+            2. Double-click it on Windows 7 and click **Install / Upgrade**.
+            3. Click **Add** when r3dfox asks to update the add-on, then refresh your WhatsApp Web tab.
+            4. **Left-click** the green **W** tray icon anytime to pop open your **MSN/Facebook-style Mini Messenger** — read your last 20 messages, switch chats, and send replies without reopening r3dfox!
           files: |
             dist/WhatsApp-r3dfox-Setup.exe
             dist/whatsapp-r3dfox-addon.xpi
