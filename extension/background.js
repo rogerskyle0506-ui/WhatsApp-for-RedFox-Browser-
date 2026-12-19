@@ -65,9 +65,15 @@
           cmd: "state_update",
           whatsappOpen: false,
           loggedIn: false,
+          serverState: "offline",
+          serverLabel: "WhatsApp Tab Closed",
           activeChat: "",
+          activeChatStatus: "",
+          activeChatOnline: false,
+          activeChatTyping: false,
           chats: [],
-          messages: []
+          messages: [],
+          emojiIcons: {}
         });
         if (callback) callback(false);
         return;
@@ -176,6 +182,13 @@
             text: msg.text || "",
             chatTitle: msg.chatTitle || ""
           });
+        } else if (msg.cmd === "request_media") {
+          sendToWhatsAppTab({
+            type: "REQUEST_MEDIA",
+            requestId: msg.requestId || "",
+            mediaId: msg.mediaId || "",
+            mediaType: msg.mediaType || "photo"
+          });
         }
       });
 
@@ -201,7 +214,6 @@
     }
   }
 
-  // Handle messages from content.js and popup.js
   api.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     if (!msg || !msg.type) return;
 
@@ -235,9 +247,15 @@
           cmd: "state_update",
           whatsappOpen: true,
           loggedIn: Boolean(msg.loggedIn),
+          serverState: msg.serverState || "online",
+          serverLabel: msg.serverLabel || "Server: Online",
           activeChat: msg.activeChat || "",
+          activeChatStatus: msg.activeChatStatus || "",
+          activeChatOnline: Boolean(msg.activeChatOnline),
+          activeChatTyping: Boolean(msg.activeChatTyping),
           chats: msg.chats || [],
-          messages: msg.messages || []
+          messages: msg.messages || [],
+          emojiIcons: msg.emojiIcons || {}
         });
       }
       sendResponse({ ok: true });
@@ -250,6 +268,46 @@
           cmd: "send_result",
           ok: Boolean(msg.ok),
           error: msg.error || ""
+        });
+      }
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.type === "WA_MEDIA_STATUS") {
+      if (isConnected) {
+        sendToHost({
+          cmd: "media_status",
+          requestId: msg.requestId || "",
+          status: msg.status || ""
+        });
+      }
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.type === "WA_MEDIA_CHUNK") {
+      if (isConnected) {
+        sendToHost({
+          cmd: "media_chunk",
+          requestId: msg.requestId || "",
+          mediaType: msg.mediaType || "photo",
+          mime: msg.mime || "image/jpeg",
+          index: msg.index || 0,
+          total: msg.total || 1,
+          data: msg.data || ""
+        });
+      }
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.type === "WA_MEDIA_ERROR") {
+      if (isConnected) {
+        sendToHost({
+          cmd: "media_error",
+          requestId: msg.requestId || "",
+          error: msg.error || "Could not load media."
         });
       }
       sendResponse({ ok: true });
